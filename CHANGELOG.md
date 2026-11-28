@@ -1,3 +1,6 @@
+## v0.0.14 - 2026-11-28
+- Show the active status filter in the activity list heading.
+
 ## v0.0.13 - 2026-11-28
 - Polish dashboard filter labels and card click targets.
 
