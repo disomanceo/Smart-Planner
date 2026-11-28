@@ -1,3 +1,7 @@
+## v0.0.17 - 2026-11-28
+- Add selectable holiday dates to the calendar; holiday days display in grey and can be unchecked to restore normal styling.
+- Persist holiday selections on the current device without modifying activity records or Google Sheets data.
+
 ## v0.0.16 - 2026-11-28
 - Remove 30-second background sync polling and visibility-change syncs.
 - Sync once when the app opens, after activity saves/edits/status changes/deletes, and retry pending changes when the device reconnects.

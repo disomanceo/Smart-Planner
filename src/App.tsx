@@ -40,6 +40,10 @@ export default function App() {
   const [editing, setEditing] = useState<number | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [selectedDate, setSelectedDate] = useState(today());
+  const [holidayDates, setHolidayDates] = useState<string[]>(() => {
+    try { const saved = JSON.parse(localStorage.getItem('sp-holiday-dates') || '[]'); return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)) : []; }
+    catch { return []; }
+  });
   // One fixed shared database for every browser/device.
   const [endpoint] = useState(DEFAULT_ENDPOINT);
   const [spreadsheetId] = useState(DEFAULT_SHEET_ID);
@@ -52,6 +56,10 @@ export default function App() {
   const syncLock = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
+
+  useEffect(() => { localStorage.setItem('sp-holiday-dates', JSON.stringify(holidayDates)); }, [holidayDates]);
+
+  const toggleHoliday = (date: string) => setHolidayDates(current => current.includes(date) ? current.filter(x => x !== date) : [...current, date].sort());
 
   const load = async () => { const all = await db.items.orderBy('date').toArray(); setItems(all.filter(x => !x.deletedAt)); setUnsyncedCount(all.filter(x => !x.synced).length); };
 
@@ -179,7 +187,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.16</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.17</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
@@ -233,7 +241,8 @@ export default function App() {
           <button className="iconbtn" onClick={() => setMonth(v => { const d = new Date(v + '-01'); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })}><ChevronRight /></button>
         </div>
         <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400">{['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => <div key={d} className="py-2">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; return <button key={i} disabled={!day} onClick={() => { setSelectedDate(key); openNew(key); }} className={'min-h-12 rounded-lg text-sm ' + (key === selectedDate ? 'bg-emerald-800 text-white ring-2 ring-amber-400' : count ? 'bg-amber-100 font-semibold text-emerald-900' : 'hover:bg-emerald-50')}>{day}{count > 0 && <span className="block text-[10px]">{count} งาน</span>}</button>; })}</div>
+        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; const isHoliday = !!key && holidayDates.includes(key); return <div key={i} className="relative min-w-0">{day && <><button onClick={() => { setSelectedDate(key); openNew(key); }} className={'min-h-14 w-full rounded-lg px-1 pb-1 pt-2 text-sm ' + (isHoliday ? 'bg-slate-200 font-semibold text-slate-600' : key === selectedDate ? 'bg-emerald-800 text-white ring-2 ring-amber-400' : count ? 'bg-amber-100 font-semibold text-emerald-900' : 'hover:bg-emerald-50')}>{day}{isHoliday && <span className="block text-[9px] font-semibold">วันหยุด</span>}{count > 0 && <span className={'block text-[10px] ' + (isHoliday ? 'text-slate-500' : '')}>{count} งาน</span>}</button><label title="กำหนดเป็นวันหยุด" className="absolute right-0.5 top-0.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded bg-white/90"><input type="checkbox" aria-label={'กำหนดวันที่ ' + day + ' เป็นวันหยุด'} checked={isHoliday} onChange={() => toggleHoliday(key)} className="h-3 w-3 accent-slate-500" /></label></>}</div>; })}</div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"><span className="flex items-center gap-2 text-xs text-slate-600"><span className="h-4 w-4 rounded bg-slate-200" /> วันหยุด</span><span className="text-[11px] text-slate-500">ติ๊กช่องเล็กบนวันที่เพื่อกำหนด / ยกเลิกวันหยุด</span></div>
         <div className="mt-4 border-t border-amber-100 pt-3">
           <div className="mb-2 flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-emerald-900">กิจกรรมเดือน {new Date(month + '-01').toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</h3><button className="rounded-lg bg-emerald-800 px-3 py-2 text-xs font-semibold text-white" onClick={() => openNew(selectedDate.startsWith(month + '-') ? selectedDate : month + '-01')}><Plus size={14} className="mr-1 inline" />เพิ่มกิจกรรม</button></div>
           {monthItems.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในเดือนนี้</p> : <div className="space-y-2">{monthItems.map(x => <button key={x.id} onClick={() => openDetail(x)} className="flex w-full items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 text-left"><span className="mt-0.5 min-w-16 text-xs font-bold text-emerald-800">{fmt(x.date)}<span className="mt-1 block font-normal">{x.time || 'ทั้งวัน'}</span></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-emerald-950">{x.title}</span>{x.location && <span className="mt-1 block text-xs text-red-600">📍 {x.location}</span>}{x.note && <span className="mt-1 block text-xs text-slate-600">{x.note}</span>}</span><span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold ' + (x.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{x.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span></button>)}</div>}
@@ -293,7 +302,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.16 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.17 • Asia/Bangkok</footer>
   </main>;
 }
 
