@@ -1,31 +1,30 @@
-﻿# Smart-Planner
+# Smart-Planner
 
-PWA วางแผนและติดตามกิจกรรม ภาษาไทย / Asia-Bangkok
+PWA วางแผนและติดตามกิจกรรมภาษาไทย / Asia-Bangkok
 
-## v0.0.2
+## v0.0.3
 - Dashboard วันนี้, งานทั้งหมด, ปฏิทินรายเดือน
 - เพิ่ม/แก้ไข/ลบ/ทำเสร็จ, ค้นหาข้อความ สถานที่ และหมวดหมู่
-- แนบภาพต้นฉบับ, ป้อนชื่อกิจกรรมด้วยเสียงเมื่อเบราว์เซอร์รองรับ
-- IndexedDB local-first และ PWA service worker สำหรับ app shell/offline launch
-- เตรียม Google Sheets sync ผ่าน Apps Script (ดู gas/Code.gs)
+- ระดับความสำคัญปกติ/สำคัญ/ด่วน พร้อมสีเตือนตามระยะเวลาก่อนถึงกำหนด
+- ธีมเขียว–ทองพร้อมลวดลายพื้นหลัง
+- IndexedDB local-first; บันทึกลงเครื่องก่อนและซิงค์ Google Sheets อัตโนมัติเมื่อกำหนด Apps Script URL และออนไลน์
+- แสดงการยืนยันซิงค์สำเร็จสีเขียว และคงรายการที่ยังซิงค์ไม่สำเร็จไว้ในเครื่อง
+- ภาพแนบยังเก็บในเครื่อง ไม่ได้อัปโหลด Google Drive
+
+## Google Sheets setup
+1. เปิด Google Apps Script project ที่เชื่อมกับ Spreadsheet ID `1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As`.
+2. วางโค้ดล่าสุดจาก `gas/Code.gs` แล้วบันทึก
+3. Deploy > Manage deployments > Edit (หรือ New deployment) > Web app; Execute as your account และกำหนดสิทธิ์เข้าถึงให้เหมาะสม
+4. คัดลอก Web app URL ที่ลงท้ายด้วย `/exec` ไปวางในหน้า ตั้งค่า ของ Smart-Planner
+5. ทดสอบด้วยข้อมูลตัวอย่างที่ไม่เป็นความลับก่อน
+
+หมายเหตุ: การซิงค์จะเริ่มทำงานอัตโนมัติหลังตั้งค่า URL ที่ถูกต้องและเปิดอินเทอร์เน็ต ระบบจะเก็บข้อมูลลงอุปกรณ์ก่อนเสมอ หากออฟไลน์รายการจะรอซิงค์เมื่อกลับมาออนไลน์ ข้อมูลภาพแนบยังไม่ส่งขึ้น Drive
 
 ## Run locally
 `npm install` then `npm run dev`; production check `npm run build`.
 
-## Google Sheets setup
-1. Open the spreadsheet with ID `1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As`.
-2. Create an Apps Script project and paste `gas/Code.gs`.
-3. Deploy > New deployment > Web app. Execute as your account; choose the access policy appropriate for your intended users.
-4. Copy the Web app `/exec` URL into Settings in Smart-Planner.
-5. Test using non-sensitive sample records first. Do not place API keys or secrets in this public repository.
-
-Note: the app stores data locally by default. Cross-device synchronization is not active until the Apps Script endpoint is deployed and tested. Image blobs currently remain local and are not uploaded to Drive.
-
-## Cloudflare Pages (Git integration)
-- GitHub repository: `disomanceo/Smart-Planner`
+## Cloudflare Pages
+- GitHub: `disomanceo/Smart-Planner`
 - Production branch: `master`
 - Build command: `npm run build`
-- Build output directory: `dist`
-- Framework preset: Vite (or None with the same build settings)
-
-Connect the GitHub repository through Cloudflare Workers & Pages > Create application > Pages > Connect to Git. Cloudflare will build/deploy on future pushes.
+- Output directory: `dist`

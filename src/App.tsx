@@ -1,49 +1,286 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X } from 'lucide-react';
-import { db, type PlannerItem } from './db';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw } from 'lucide-react';
+import { db, type PlannerItem, type PlannerPriority } from './db';
 
-const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
-const fmt = (s:string) => new Date(s+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
-const blank = ():Omit<PlannerItem,'id'> => ({title:'',date:today(),time:'',endTime:'',category:'ทั่วไป',location:'',note:'',status:'pending',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),synced:false});
-const categories=['ทั่วไป','ประชุม','งานโรงเรียน','กำหนดส่ง','ส่วนตัว','เดินทาง'];
+const SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+const fmt = (s: string) => new Date(s + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+const newId = () => crypto.randomUUID?.() || 'sp-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+const blank = (): Omit<PlannerItem, 'id'> => ({
+  syncId: newId(), title: '', date: today(), time: '', endTime: '', category: 'ทั่วไป',
+  location: '', note: '', status: 'pending', priority: 'normal',
+  createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), synced: false
+});
+const categories = ['ทั่วไป', 'ประชุม', 'งานโรงเรียน', 'กำหนดส่ง', 'ส่วนตัว', 'เดินทาง'];
 type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognition; webkitSpeechRecognition?: new () => SpeechRecognition };
-type SpeechRecognition = {lang:string;continuous:boolean;interimResults:boolean;onresult:((e:any)=>void)|null;onerror:((e:any)=>void)|null;start:()=>void;stop:()=>void};
+type SpeechRecognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: any) => void) | null; onerror: ((e: any) => void) | null; start: () => void; stop: () => void };
 
-export default function App(){
- const [items,setItems]=useState<PlannerItem[]>([]),[tab,setTab]=useState<'today'|'all'|'calendar'|'settings'>('today');
- const [search,setSearch]=useState(''),[modal,setModal]=useState(false),[draft,setDraft]=useState(blank()),[editing,setEditing]=useState<number|null>(null);
- const [month,setMonth]=useState(today().slice(0,7)),[endpoint,setEndpoint]=useState(localStorage.getItem('sp-sheets-endpoint')||''),[notice,setNotice]=useState('');
- const [busy,setBusy]=useState(false); const fileRef=useRef<HTMLInputElement>(null); const [preview,setPreview]=useState<string|null>(null);
- const load=async()=>setItems(await db.items.orderBy('date').toArray());
- useEffect(()=>{void load(); const onOnline=()=>setNotice('กลับมาออนไลน์แล้ว — ข้อมูลยังเก็บในอุปกรณ์');window.addEventListener('online',onOnline);return()=>window.removeEventListener('online',onOnline)},[]);
- const pending=items.filter(x=>x.status==='pending'),done=items.filter(x=>x.status==='done');
- const filtered=useMemo(()=>items.filter(x=>(x.title+' '+x.note+' '+x.location+' '+x.category).toLowerCase().includes(search.toLowerCase())),[items,search]);
- const shown=tab==='today'?filtered.filter(x=>x.date===today()):filtered;
- const openNew=()=>{setEditing(null);setDraft(blank());setPreview(null);setModal(true)};
- const openEdit=(x:PlannerItem)=>{setEditing(x.id!);setDraft({...x});setPreview(x.attachment?URL.createObjectURL(x.attachment):null);setModal(true)};
- const save=async()=>{if(!draft.title.trim()){setNotice('กรุณาระบุชื่อกิจกรรม');return}setBusy(true);const now=new Date().toISOString();const value={...draft,title:draft.title.trim(),updatedAt:now,synced:false};if(editing)await db.items.update(editing,value);else await db.items.add({...value,createdAt:now});await load();setBusy(false);setModal(false);setNotice('บันทึกลงอุปกรณ์แล้ว')};
- const toggle=async(x:PlannerItem)=>{await db.items.update(x.id!,{status:x.status==='done'?'pending':'done',updatedAt:new Date().toISOString(),synced:false});await load()};
- const remove=async(x:PlannerItem)=>{if(confirm('ลบกิจกรรมนี้หรือไม่?')){await db.items.delete(x.id!);await load();setModal(false)}};
- const attach=(f?:File)=>{if(!f)return;setDraft(d=>({...d,attachment:f}));setPreview(URL.createObjectURL(f))};
- const voice=()=>{const W=window as SpeechWindow;const C=W.SpeechRecognition||W.webkitSpeechRecognition;if(!C){setNotice('เบราว์เซอร์นี้ไม่รองรับการบันทึกเสียงเป็นข้อความ');return}const r=new C();r.lang='th-TH';r.continuous=false;r.interimResults=false;r.onresult=e=>setDraft(d=>({...d,title:(d.title+' '+e.results[0][0].transcript).trim()}));r.onerror=()=>setNotice('ไม่สามารถรับเสียงได้ กรุณาลองอีกครั้ง');r.start()};
- const sync=async()=>{if(!endpoint.trim()){setNotice('กรุณาตั้งค่า Google Apps Script Web App URL ก่อน');setTab('settings');return}setBusy(true);try{const unsynced=(await db.items.toArray()).filter(x=>!x.synced);const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'sync',spreadsheetId:'1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As',items:unsynced})});if(!response.ok)throw new Error('HTTP '+response.status);const result=await response.json();if(result.ok){await db.items.bulkUpdate(unsynced.map(x=>({key:x.id!,changes:{synced:true}})));await load();setNotice('ซิงค์ข้อมูลสำเร็จ')}else throw new Error(result.error||'Sync failed')}catch(e){setNotice('ซิงค์ไม่สำเร็จ: '+(e as Error).message)}finally{setBusy(false)}};
- const saveEndpoint=()=>{localStorage.setItem('sp-sheets-endpoint',endpoint.trim());setNotice('บันทึกการตั้งค่าแล้ว')};
- const monthDays=()=>{const [y,m]=month.split('-').map(Number);const first=new Date(y,m-1,1).getDay();const count=new Date(y,m,0).getDate();return [...Array(first).fill(null),...Array.from({length:count},(_,i)=>i+1)]};
- return <main className="min-h-screen bg-slate-50 text-slate-800 pb-24">
-  <header className="bg-gradient-to-br from-teal-800 to-teal-700 text-white"><div className="mx-auto max-w-5xl px-5 pb-7 pt-6"><div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="rounded-2xl bg-white/15 p-3"><CalendarDays size={25}/></div><div><p className="text-xs tracking-wide text-teal-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Smart-Planner</h1></div></div><span className="rounded-full bg-white/15 px-3 py-1 text-xs">v0.0.2</span></div><div className="mt-6 flex items-end justify-between"><div><p className="text-sm text-teal-100">{new Date().toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p><p className="mt-1 text-3xl font-bold">{pending.length}<span className="ml-2 text-base font-normal text-teal-100">รายการที่ต้องทำ</span></p></div><div className="text-right text-xs text-teal-100">{navigator.onLine?<span className="flex items-center gap-1"><Cloud size={14}/> ออนไลน์</span>:<span className="flex items-center gap-1"><CloudOff size={14}/> ออฟไลน์</span>}<p className="mt-1">เก็บข้อมูลในอุปกรณ์</p></div></div></div></header>
-  <section className="mx-auto max-w-5xl space-y-5 px-5 py-5">
-   <div className="grid grid-cols-3 gap-3"><Stat icon={<ListTodo/>} label="ทั้งหมด" value={items.length}/><Stat icon={<Clock3/>} label="รอดำเนินการ" value={pending.length}/><Stat icon={<CheckCircle2/>} label="เสร็จแล้ว" value={done.length}/></div>
-   {notice&&<div className="flex items-center justify-between rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm text-teal-800">{notice}<button onClick={()=>setNotice('')}><X size={16}/></button></div>}
-   {tab==='settings'?<div className="rounded-2xl border bg-white p-5 shadow-sm"><h2 className="mb-2 flex items-center gap-2 text-lg font-semibold"><Settings/> การเชื่อมต่อและข้อมูล</h2><p className="mb-4 text-sm text-slate-500">Google Sheets กลางของ Smart-Planner</p><label className="mb-1 block text-sm font-medium">Google Apps Script Web App URL</label><input className="field" placeholder="https://script.google.com/macros/s/.../exec" value={endpoint} onChange={e=>setEndpoint(e.target.value)}/><p className="mt-2 text-xs text-slate-400">Spreadsheet ID: 1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As</p><div className="mt-4 flex flex-wrap gap-2"><button className="primary" onClick={saveEndpoint}>บันทึก URL</button><button className="secondary" onClick={()=>void sync()} disabled={busy}>ซิงค์ข้อมูลที่ค้าง</button></div><div className="mt-6 rounded-xl bg-slate-50 p-4 text-sm"><p className="font-semibold">สถานะข้อมูล</p><p className="mt-1 text-slate-500">ข้อมูลกิจกรรม {items.length} รายการอยู่ใน IndexedDB ของอุปกรณ์นี้</p><p className="text-slate-500">ยังไม่ซิงค์ {items.filter(x=>!x.synced).length} รายการ</p><p className="mt-2 text-xs text-amber-700">การซิงค์จะเริ่มทำงานเมื่อมีการติดตั้ง Apps Script Web App URL ที่ถูกต้อง</p></div></div>
-   :tab==='calendar'?<div className="rounded-2xl border bg-white p-5 shadow-sm"><div className="mb-4 flex items-center justify-between"><button className="iconbtn" onClick={()=>setMonth(v=>{const d=new Date(v+'-01');d.setMonth(d.getMonth()-1);return d.toISOString().slice(0,7)})}><ChevronLeft/></button><h2 className="font-semibold">{new Date(month+'-01').toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</h2><button className="iconbtn" onClick={()=>setMonth(v=>{const d=new Date(v+'-01');d.setMonth(d.getMonth()+1);return d.toISOString().slice(0,7)})}><ChevronRight/></button></div><div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400">{['อา','จ','อ','พ','พฤ','ศ','ส'].map(d=><div key={d} className="py-2">{d}</div>)}</div><div className="grid grid-cols-7 gap-1">{monthDays().map((day,i)=>{const key=day?month+'-'+String(day).padStart(2,'0'):'';const count=items.filter(x=>x.date===key).length;return <button key={i} disabled={!day} onClick={()=>{setSearch('');setTab('all');setNotice('กิจกรรมวันที่ '+fmt(key)+' อยู่ในรายการด้านล่าง')}} className={'min-h-12 rounded-lg text-sm '+(key===today()?'bg-teal-700 text-white':count?'bg-teal-50 text-teal-800':'hover:bg-slate-50')}>{day}{count>0&&<span className="block text-[10px]">{count} งาน</span>}</button>})}</div><div className="mt-4 border-t pt-3 text-xs text-slate-500">แตะวันที่เพื่อดูรายการกิจกรรม</div></div>
-   :<><div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18}/><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="flex items-center justify-between"><h2 className="font-semibold">{tab==='today'?'กิจกรรมวันนี้':'กิจกรรมทั้งหมด'}</h2><button className="text-sm text-teal-700" onClick={()=>setTab(tab==='today'?'all':'today')}>{tab==='today'?'ดูทั้งหมด':'เฉพาะวันนี้'}</button></div><div className="space-y-2">{shown.length===0?<div className="rounded-2xl border bg-white py-12 text-center text-sm text-slate-400"><CalendarDays className="mx-auto mb-2" size={28}/>ยังไม่มีกิจกรรมในรายการนี้</div>:shown.sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)).map(x=><article key={x.id} className="flex gap-3 rounded-2xl border bg-white p-4 shadow-sm"><button onClick={()=>void toggle(x)} className={'mt-1 h-6 w-6 shrink-0 rounded-full border '+(x.status==='done'?'border-teal-600 bg-teal-600 text-white':'border-slate-300 text-transparent')}><Check size={15}/></button><button onClick={()=>openEdit(x)} className="min-w-0 flex-1 text-left"><div className="flex flex-wrap items-center gap-2"><p className={'font-semibold '+(x.status==='done'?'text-slate-400 line-through':'')}>{x.title}</p><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">{x.category}</span></div><p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500"><span>{fmt(x.date)}</span>{x.time&&<span className="flex items-center gap-1"><Clock3 size={12}/>{x.time}{x.endTime?' - '+x.endTime:''}</span>}{x.location&&<span className="flex items-center gap-1"><MapPin size={12}/>{x.location}</span>}</p></button><span title={x.synced?'ซิงค์แล้ว':'รอซิงค์'} className="mt-1 text-slate-300">{x.synced?<Cloud size={15}/>:<CloudOff size={15}/>}</span></article>)}</div></>}
-  </section>
-  <nav className="fixed inset-x-0 bottom-0 z-20 border-t bg-white/95 px-3 pb-safe pt-2 backdrop-blur"><div className="mx-auto flex max-w-lg items-center justify-around"><Nav active={tab==='today'} icon={<Clock3/>} label="วันนี้" onClick={()=>setTab('today')}/><Nav active={tab==='all'} icon={<ListTodo/>} label="ทั้งหมด" onClick={()=>setTab('all')}/><button onClick={openNew} className="-mt-7 rounded-2xl bg-teal-700 p-4 text-white shadow-lg shadow-teal-900/20"><Plus size={24}/></button><Nav active={tab==='calendar'} icon={<CalendarDays/>} label="ปฏิทิน" onClick={()=>setTab('calendar')}/><Nav active={tab==='settings'} icon={<Settings/>} label="ตั้งค่า" onClick={()=>setTab('settings')}/></div></nav>
-  {modal&&<div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4"><div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{editing?'แก้ไขกิจกรรม':'เพิ่มกิจกรรมใหม่'}</h2><button className="iconbtn" onClick={()=>setModal(false)}><X/></button></div><div className="space-y-3"><label className="block text-sm font-medium">ชื่อกิจกรรม *</label><div className="flex gap-2"><input className="field" autoFocus placeholder="ระบุสิ่งที่ต้องทำ..." value={draft.title} onChange={e=>setDraft(d=>({...d,title:e.target.value}))}/><button className="secondary" title="บันทึกเสียงเป็นข้อความ" onClick={voice}><Mic/></button></div><div className="grid grid-cols-2 gap-3"><div><label className="mb-1 block text-sm">วันที่</label><input className="field" type="date" value={draft.date} onChange={e=>setDraft(d=>({...d,date:e.target.value}))}/></div><div><label className="mb-1 block text-sm">หมวดหมู่</label><select className="field" value={draft.category} onChange={e=>setDraft(d=>({...d,category:e.target.value}))}>{categories.map(c=><option key={c}>{c}</option>)}</select></div><div><label className="mb-1 block text-sm">เวลาเริ่ม</label><input className="field" type="time" value={draft.time} onChange={e=>setDraft(d=>({...d,time:e.target.value}))}/></div><div><label className="mb-1 block text-sm">เวลาสิ้นสุด</label><input className="field" type="time" value={draft.endTime} onChange={e=>setDraft(d=>({...d,endTime:e.target.value}))}/></div></div><div><label className="mb-1 block text-sm">สถานที่ / หน่วยงาน</label><input className="field" placeholder="ระบุสถานที่..." value={draft.location} onChange={e=>setDraft(d=>({...d,location:e.target.value}))}/></div><div><label className="mb-1 block text-sm">รายละเอียด / บันทึกเพิ่มเติม</label><textarea className="field min-h-24" placeholder="รายละเอียด..." value={draft.note} onChange={e=>setDraft(d=>({...d,note:e.target.value}))}/></div><input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e=>attach(e.target.files?.[0])}/><div className="flex flex-wrap items-center gap-2"><button className="secondary" onClick={()=>fileRef.current?.click()}><ImagePlus size={17}/> แนบภาพ</button>{preview&&<img src={preview} className="h-16 w-16 rounded-lg object-cover" alt="ภาพแนบ"/>}</div><div className="flex gap-2 pt-2"><button className="primary flex-1" disabled={busy} onClick={()=>void save()}>{busy?'กำลังบันทึก':'บันทึกกิจกรรม'}</button>{editing&&<button className="rounded-xl border border-red-200 px-4 text-red-600" onClick={()=>void remove(items.find(x=>x.id===editing)!)}><Trash2/></button>}</div></div></div></div>}
-  <footer className="pb-3 text-center text-[10px] text-slate-400">Smart-Planner • v0.0.2 • Asia/Bangkok</footer>
- </main>
+function dueMeta(item: PlannerItem) {
+  if (item.status === 'done') return null;
+  if (item.priority === 'urgent') return { label: 'ด่วนมาก', cls: 'border-red-300 bg-red-100 text-red-800' };
+  if (item.priority === 'important') return { label: 'สำคัญ', cls: 'border-rose-300 bg-rose-50 text-rose-800' };
+  const diff = Math.round((Date.parse(item.date + 'T00:00:00Z') - Date.parse(today() + 'T00:00:00Z')) / 86400000);
+  if (diff < 0) return { label: 'เลยกำหนด ' + Math.abs(diff) + ' วัน', cls: 'border-red-300 bg-red-100 text-red-800' };
+  if (diff === 0) return { label: 'วันนี้', cls: 'border-orange-300 bg-orange-100 text-orange-800' };
+  if (diff === 1) return { label: 'พรุ่งนี้', cls: 'border-amber-300 bg-amber-100 text-amber-900' };
+  if (diff <= 3) return { label: 'อีก ' + diff + ' วัน', cls: 'border-yellow-300 bg-yellow-100 text-yellow-900' };
+  if (diff <= 7) return { label: 'อีก ' + diff + ' วัน', cls: 'border-sky-300 bg-sky-100 text-sky-800' };
+  return { label: 'อีก ' + diff + ' วัน', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' };
 }
-function Stat({icon,label,value}:{icon:React.ReactNode;label:string;value:number}){return <div className="rounded-2xl border bg-white p-3 shadow-sm"><div className="mb-2 text-teal-700">{icon}</div><p className="text-xl font-bold">{value}</p><p className="text-[11px] text-slate-500">{label}</p></div>}
-function Nav({active,icon,label,onClick}:{active:boolean;icon:React.ReactNode;label:string;onClick:()=>void}){return <button onClick={onClick} className={'flex min-w-14 flex-col items-center gap-1 px-2 py-1 text-[10px] '+(active?'text-teal-700':'text-slate-400')}>{icon}{label}</button>}
 
+export default function App() {
+  const [items, setItems] = useState<PlannerItem[]>([]);
+  const [tab, setTab] = useState<'today' | 'all' | 'calendar' | 'settings'>('today');
+  const [search, setSearch] = useState('');
+  const [modal, setModal] = useState(false);
+  const [draft, setDraft] = useState(blank());
+  const [editing, setEditing] = useState<number | null>(null);
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const [endpoint, setEndpoint] = useState(localStorage.getItem('sp-sheets-endpoint') || '');
+  const [notice, setNotice] = useState('');
+  const [noticeType, setNoticeType] = useState<'success' | 'error' | 'info'>('info');
+  const [busy, setBusy] = useState(false);
+  const syncLock = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string | null>(null);
 
+  const load = async () => setItems(await db.items.orderBy('date').toArray());
+
+  const syncPending = async (manual = false) => {
+    if (!endpoint.trim()) {
+      if (manual) { setNotice('กรุณาตั้งค่า Google Apps Script Web App URL ก่อน'); setNoticeType('info'); setTab('settings'); }
+      return;
+    }
+    if (!navigator.onLine) {
+      if (manual) { setNotice('ขณะนี้ออฟไลน์ ข้อมูลจะรอซิงค์เมื่อกลับมาออนไลน์'); setNoticeType('info'); }
+      return;
+    }
+    if (syncLock.current) return;
+    syncLock.current = true;
+    setBusy(true);
+    try {
+      const unsynced = (await db.items.toArray()).filter(x => !x.synced);
+      if (!unsynced.length) {
+        if (manual) { setNotice('ข้อมูลทั้งหมดซิงค์แล้ว'); setNoticeType('success'); }
+        return;
+      }
+      const payloadItems = unsynced.map(({ attachment: _attachment, ...item }) => item);
+      const response = await fetch(endpoint.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'sync', spreadsheetId: SHEET_ID, items: payloadItems })
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const result = await response.json();
+      if (!result.ok) throw new Error(result.error || 'Sync failed');
+      const confirmed: string[] = Array.isArray(result.syncedIds) ? result.syncedIds : [];
+      if (!confirmed.length && unsynced.length) throw new Error('ปลายทางยังไม่ยืนยันรายการที่บันทึก กรุณาอัปเดต Apps Script');
+      const confirmedSet = new Set(confirmed);
+      const done = unsynced.filter(x => confirmedSet.has(x.syncId));
+      await db.items.bulkUpdate(done.filter(x => x.id !== undefined).map(x => ({ key: x.id!, changes: { synced: true } })));
+      await load();
+      if (done.length) {
+        localStorage.setItem('sp-last-sync', new Date().toISOString());
+        setNotice('ซิงค์สำเร็จแล้ว ✓ ' + done.length + ' รายการ บันทึกลง Google Sheets เรียบร้อย');
+        setNoticeType('success');
+      }
+      if (done.length !== unsynced.length) throw new Error('ซิงค์ได้บางรายการ กรุณาลองใหม่');
+    } catch (e) {
+      setNotice('ซิงค์ไม่สำเร็จ — ข้อมูลยังอยู่ในเครื่อง: ' + (e as Error).message);
+      setNoticeType('error');
+    } finally {
+      syncLock.current = false;
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void load().then(() => void syncPending(false));
+    const onOnline = () => { setNotice('กลับมาออนไลน์แล้ว กำลังตรวจสอบรายการที่รอซิงค์'); setNoticeType('info'); void syncPending(false); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+
+  const pending = items.filter(x => x.status === 'pending');
+  const done = items.filter(x => x.status === 'done');
+  const unsyncedCount = items.filter(x => !x.synced).length;
+  const filtered = useMemo(() => items.filter(x => (x.title + ' ' + x.note + ' ' + x.location + ' ' + x.category).toLowerCase().includes(search.toLowerCase())), [items, search]);
+  const shown = tab === 'today' ? filtered.filter(x => x.date === today()) : filtered;
+  const openNew = () => { setEditing(null); setDraft(blank()); setPreview(null); setModal(true); };
+  const openEdit = (x: PlannerItem) => { setEditing(x.id!); setDraft({ ...x }); setPreview(x.attachment ? URL.createObjectURL(x.attachment) : null); setModal(true); };
+
+  const save = async () => {
+    if (!draft.title.trim()) { setNotice('กรุณาระบุชื่อกิจกรรม'); setNoticeType('info'); return; }
+    setBusy(true);
+    const now = new Date().toISOString();
+    const value = { ...draft, syncId: draft.syncId || newId(), title: draft.title.trim(), updatedAt: now, synced: false };
+    if (editing) await db.items.update(editing, value);
+    else await db.items.add({ ...value, createdAt: now });
+    await load();
+    setBusy(false);
+    setModal(false);
+    if (endpoint.trim()) {
+      setNotice('บันทึกในอุปกรณ์แล้ว กำลังซิงค์ Google Sheets…');
+      setNoticeType('info');
+      void syncPending(false);
+    } else {
+      setNotice('บันทึกในอุปกรณ์แล้ว — ตั้งค่า Google Apps Script Web App URL เพื่อเปิดซิงค์อัตโนมัติ');
+      setNoticeType('info');
+    }
+  };
+
+  const toggle = async (x: PlannerItem) => {
+    await db.items.update(x.id!, { status: x.status === 'done' ? 'pending' : 'done', updatedAt: new Date().toISOString(), synced: false });
+    await load();
+    void syncPending(false);
+  };
+  const remove = async (x: PlannerItem) => {
+    if (confirm('ลบกิจกรรมนี้หรือไม่?')) { await db.items.delete(x.id!); await load(); setModal(false); }
+  };
+  const attach = (f?: File) => { if (!f) return; setDraft(d => ({ ...d, attachment: f })); setPreview(URL.createObjectURL(f)); };
+  const voice = () => {
+    const W = window as SpeechWindow;
+    const C = W.SpeechRecognition || W.webkitSpeechRecognition;
+    if (!C) { setNotice('เบราว์เซอร์นี้ไม่รองรับการบันทึกเสียงเป็นข้อความ'); setNoticeType('info'); return; }
+    const r = new C(); r.lang = 'th-TH'; r.continuous = false; r.interimResults = false;
+    r.onresult = e => setDraft(d => ({ ...d, title: (d.title + ' ' + e.results[0][0].transcript).trim() }));
+    r.onerror = () => { setNotice('ไม่สามารถรับเสียงได้ กรุณาลองอีกครั้ง'); setNoticeType('error'); };
+    r.start();
+  };
+  const saveEndpoint = () => {
+    localStorage.setItem('sp-sheets-endpoint', endpoint.trim());
+    setNotice('บันทึก URL แล้ว กำลังทดสอบและซิงค์ข้อมูลที่ค้าง');
+    setNoticeType('info');
+    void syncPending(true);
+  };
+  const monthDays = () => {
+    const [y, m] = month.split('-').map(Number);
+    const first = new Date(y, m - 1, 1).getDay();
+    const count = new Date(y, m, 0).getDate();
+    return [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
+  };
+
+  return <main className="min-h-screen bg-[#f6f8f0] pb-24 text-emerald-950">
+    <header className="relative overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-700 text-white">
+      <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full border border-amber-300/20" />
+      <div className="pointer-events-none absolute -right-4 -top-8 h-48 w-48 rounded-full border border-amber-300/20" />
+      <div className="relative mx-auto max-w-5xl px-5 pb-7 pt-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="rounded-2xl border border-amber-300/30 bg-amber-300/10 p-3 text-amber-200"><CalendarDays size={25} /></div>
+            <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Smart-Planner</h1></div>
+          </div>
+          <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.3</span>
+        </div>
+        <div className="mt-6 flex items-end justify-between">
+          <div><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-3xl font-bold">{pending.length}<span className="ml-2 text-base font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
+          <div className="text-right text-xs text-emerald-100">
+            {navigator.onLine ? <span className="flex items-center justify-end gap-1"><Cloud size={14} /> ออนไลน์</span> : <span className="flex items-center justify-end gap-1"><CloudOff size={14} /> ออฟไลน์</span>}
+            <p className="mt-1">{unsyncedCount ? 'รอซิงค์ ' + unsyncedCount + ' รายการ' : 'ซิงค์แล้วทั้งหมด'}</p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section className="mx-auto max-w-5xl space-y-5 px-5 py-5">
+      <div className="grid grid-cols-3 gap-3">
+        <Stat icon={<ListTodo />} label="ทั้งหมด" value={items.length} />
+        <Stat icon={<Clock3 />} label="รอดำเนินการ" value={pending.length} />
+        <Stat icon={<CheckCircle2 />} label="เสร็จแล้ว" value={done.length} />
+      </div>
+
+      {notice && <div className={'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ' + (noticeType === 'success' ? 'border-emerald-300 bg-emerald-100 text-emerald-900' : noticeType === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
+        <span className="flex items-center gap-2">{noticeType === 'success' ? <CheckCircle2 size={18} className="shrink-0" /> : noticeType === 'error' ? <AlertTriangle size={18} className="shrink-0" /> : <RefreshCw size={16} className="shrink-0" />}{notice}</span>
+        <button onClick={() => setNotice('')}><X size={16} /></button>
+      </div>}
+
+      {tab === 'settings' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
+        <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold"><Settings className="text-emerald-800" /> การเชื่อมต่อและข้อมูล</h2>
+        <p className="mb-4 text-sm text-slate-500">Google Sheets กลางของ Smart-Planner</p>
+        <label className="mb-1 block text-sm font-medium">Google Apps Script Web App URL</label>
+        <input className="field" placeholder="https://script.google.com/macros/s/.../exec" value={endpoint} onChange={e => setEndpoint(e.target.value)} />
+        <p className="mt-2 text-xs text-slate-500">Spreadsheet ID: {SHEET_ID}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button className="primary" onClick={saveEndpoint} disabled={busy}>บันทึก URL และซิงค์</button>
+          <button className="secondary" onClick={() => void syncPending(true)} disabled={busy}>{busy ? 'กำลังซิงค์…' : 'ซิงค์ข้อมูลที่ค้าง'}</button>
+        </div>
+        <div className="mt-6 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4 text-sm">
+          <p className="font-semibold text-emerald-950">สถานะข้อมูล</p>
+          <p className="mt-1 text-slate-600">ข้อมูลกิจกรรม {items.length} รายการอยู่ใน IndexedDB ของอุปกรณ์นี้</p>
+          <p className="text-slate-600">ยังไม่ซิงค์ {unsyncedCount} รายการ</p>
+          <p className="mt-1 text-slate-600">ซิงค์ล่าสุด: {localStorage.getItem('sp-last-sync') ? new Date(localStorage.getItem('sp-last-sync')!).toLocaleString('th-TH') : 'ยังไม่มีประวัติ'}</p>
+          <p className="mt-3 text-xs text-amber-800">หลังอัปเดตสคริปต์ใน Google Apps Script และ Deploy เป็น Web App แล้ว ให้ใส่ URL ที่ลงท้ายด้วย /exec ระบบจะซิงค์อัตโนมัติหลังบันทึกและเมื่อกลับมาออนไลน์</p>
+        </div>
+      </div> : tab === 'calendar' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <button className="iconbtn" onClick={() => setMonth(v => { const d = new Date(v + '-01'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })}><ChevronLeft /></button>
+          <h2 className="font-semibold">{new Date(month + '-01').toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</h2>
+          <button className="iconbtn" onClick={() => setMonth(v => { const d = new Date(v + '-01'); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })}><ChevronRight /></button>
+        </div>
+        <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400">{['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => <div key={d} className="py-2">{d}</div>)}</div>
+        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; return <button key={i} disabled={!day} onClick={() => { setSearch(''); setTab('all'); setNotice('กิจกรรมวันที่ ' + fmt(key) + ' อยู่ในรายการด้านล่าง'); setNoticeType('info'); }} className={'min-h-12 rounded-lg text-sm ' + (key === today() ? 'bg-emerald-800 text-white' : count ? 'bg-amber-100 text-emerald-900' : 'hover:bg-emerald-50')}>{day}{count > 0 && <span className="block text-[10px]">{count} งาน</span>}</button>; })}</div>
+        <div className="mt-4 border-t border-amber-100 pt-3 text-xs text-slate-500">แตะวันที่เพื่อดูรายการกิจกรรม</div>
+      </div> : <>
+        <div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
+        <div className="flex items-center justify-between"><h2 className="font-semibold">{tab === 'today' ? 'กิจกรรมวันนี้' : 'กิจกรรมทั้งหมด'}</h2><button className="text-sm font-medium text-emerald-800" onClick={() => setTab(tab === 'today' ? 'all' : 'today')}>{tab === 'today' ? 'ดูทั้งหมด' : 'เฉพาะวันนี้'}</button></div>
+        <div className="space-y-2">
+          {shown.length === 0 ? <div className="rounded-2xl border border-amber-100 bg-white py-12 text-center text-sm text-slate-400"><CalendarDays className="mx-auto mb-2" size={28} />ยังไม่มีกิจกรรมในรายการนี้</div> : shown.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)).map(x => {
+            const due = dueMeta(x);
+            return <article key={x.id} className={'flex gap-3 rounded-2xl border bg-white p-4 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
+              <button onClick={() => void toggle(x)} className={'mt-1 h-6 w-6 shrink-0 rounded-full border ' + (x.status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent')}><Check size={15} /></button>
+              <button onClick={() => openEdit(x)} className="min-w-0 flex-1 text-left">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className={'font-semibold ' + (x.status === 'done' ? 'text-slate-400 line-through' : '')}>{x.title}</p>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800">{x.category}</span>
+                  {due && <span className={'rounded-full border px-2 py-0.5 text-[10px] font-semibold ' + due.cls}>{due.label}</span>}
+                </div>
+                <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500"><span>{fmt(x.date)}</span>{x.time && <span className="flex items-center gap-1"><Clock3 size={12} />{x.time}{x.endTime ? ' - ' + x.endTime : ''}</span>}{x.location && <span className="flex items-center gap-1"><MapPin size={12} />{x.location}</span>}</p>
+              </button>
+              <span title={x.synced ? 'ซิงค์แล้ว' : 'รอซิงค์'} className={'mt-1 ' + (x.synced ? 'text-emerald-600' : 'text-amber-500')}>{x.synced ? <Cloud size={16} /> : <CloudOff size={16} />}</span>
+            </article>;
+          })}
+        </div>
+      </>}
+    </section>
+
+    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-amber-200 bg-white/95 px-3 pb-safe pt-2 backdrop-blur">
+      <div className="mx-auto flex max-w-lg items-center justify-around">
+        <Nav active={tab === 'today'} icon={<Clock3 />} label="วันนี้" onClick={() => setTab('today')} />
+        <Nav active={tab === 'all'} icon={<ListTodo />} label="ทั้งหมด" onClick={() => setTab('all')} />
+        <button onClick={openNew} className="-mt-7 rounded-2xl border border-amber-300 bg-gradient-to-br from-emerald-800 to-emerald-950 p-4 text-amber-100 shadow-lg shadow-emerald-900/20"><Plus size={24} /></button>
+        <Nav active={tab === 'calendar'} icon={<CalendarDays />} label="ปฏิทิน" onClick={() => setTab('calendar')} />
+        <Nav active={tab === 'settings'} icon={<Settings />} label="ตั้งค่า" onClick={() => setTab('settings')} />
+      </div>
+    </nav>
+
+    {modal && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border-t-2 border-amber-300 bg-white p-5 sm:rounded-3xl">
+        <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{editing ? 'แก้ไขกิจกรรม' : 'เพิ่มกิจกรรมใหม่'}</h2><button className="iconbtn" onClick={() => setModal(false)}><X /></button></div>
+        <div className="space-y-3">
+          <label className="block text-sm font-medium">ชื่อกิจกรรม *</label>
+          <div className="flex gap-2"><input className="field" autoFocus placeholder="ระบุสิ่งที่ต้องทำ..." value={draft.title} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} /><button className="secondary" title="บันทึกเสียงเป็นข้อความ" onClick={voice}><Mic /></button></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="mb-1 block text-sm">วันที่</label><input className="field" type="date" value={draft.date} onChange={e => setDraft(d => ({ ...d, date: e.target.value }))} /></div>
+            <div><label className="mb-1 block text-sm">หมวดหมู่</label><select className="field" value={draft.category} onChange={e => setDraft(d => ({ ...d, category: e.target.value }))}>{categories.map(c => <option key={c}>{c}</option>)}</select></div>
+            <div><label className="mb-1 block text-sm">เวลาเริ่ม</label><input className="field" type="time" value={draft.time} onChange={e => setDraft(d => ({ ...d, time: e.target.value }))} /></div>
+            <div><label className="mb-1 block text-sm">เวลาสิ้นสุด</label><input className="field" type="time" value={draft.endTime} onChange={e => setDraft(d => ({ ...d, endTime: e.target.value }))} /></div>
+          </div>
+          <div><label className="mb-1 block text-sm">ความสำคัญ</label><select className="field" value={draft.priority || 'normal'} onChange={e => setDraft(d => ({ ...d, priority: e.target.value as PlannerPriority }))}><option value="normal">ปกติ</option><option value="important">สำคัญ — เน้นสีแดง</option><option value="urgent">ด่วนมาก — สีแดงเข้ม</option></select></div>
+          <div><label className="mb-1 block text-sm">สถานที่ / หน่วยงาน</label><input className="field" placeholder="ระบุสถานที่..." value={draft.location} onChange={e => setDraft(d => ({ ...d, location: e.target.value }))} /></div>
+          <div><label className="mb-1 block text-sm">รายละเอียด / บันทึกเพิ่มเติม</label><textarea className="field min-h-24" placeholder="รายละเอียด..." value={draft.note} onChange={e => setDraft(d => ({ ...d, note: e.target.value }))} /></div>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => attach(e.target.files?.[0])} />
+          <div className="flex flex-wrap items-center gap-2"><button className="secondary" onClick={() => fileRef.current?.click()}><ImagePlus size={17} /> แนบภาพ</button>{preview && <img src={preview} className="h-16 w-16 rounded-lg object-cover" alt="ภาพแนบ" />}</div>
+          <div className="flex gap-2 pt-2"><button className="primary flex-1" disabled={busy} onClick={() => void save()}>{busy ? 'กำลังบันทึก' : 'บันทึกกิจกรรม'}</button>{editing && <button className="rounded-xl border border-red-200 px-4 text-red-600" onClick={() => void remove(items.find(x => x.id === editing)!)}><Trash2 /></button>}</div>
+        </div>
+      </div>
+    </div>}
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Smart-Planner • v0.0.3 • Asia/Bangkok</footer>
+  </main>;
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+  return <div className="rounded-2xl border border-amber-100 bg-white p-3 shadow-sm"><div className="mb-2 text-emerald-800">{icon}</div><p className="text-xl font-bold">{value}</p><p className="text-[11px] text-slate-500">{label}</p></div>;
+}
+function Nav({ active, icon, label, onClick }: { active: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
+  return <button onClick={onClick} className={'flex min-w-14 flex-col items-center gap-1 px-2 py-1 text-[10px] ' + (active ? 'text-emerald-800' : 'text-slate-400')}>{icon}{label}</button>;
+}
