@@ -63,32 +63,53 @@ export default function App() {
     syncLock.current = true;
     setBusy(true);
     try {
-      const unsynced = (await db.items.toArray()).filter(x => !x.synced);
-      if (!unsynced.length) {
-        if (manual) { setNotice('ข้อมูลทั้งหมดซิงค์แล้ว'); setNoticeType('success'); }
-        return;
+      // Pull the shared sheet first, then merge by syncId and updatedAt.
+      const pullUrl = endpoint.trim() + '?action=list&spreadsheetId=' + encodeURIComponent(spreadsheetId.trim());
+      const pullResponse = await fetch(pullUrl, { method: 'GET', cache: 'no-store' });
+      if (!pullResponse.ok) throw new Error('อ่านข้อมูลกลางไม่สำเร็จ HTTP ' + pullResponse.status);
+      const pulled = await pullResponse.json();
+      if (!pulled.ok || !Array.isArray(pulled.items)) throw new Error(pulled.error || 'รูปแบบข้อมูลกลางไม่ถูกต้อง');
+
+      const localItems = await db.items.toArray();
+      const localBySyncId = new Map(localItems.map(x => [x.syncId, x]));
+      for (const remote of pulled.items as PlannerItem[]) {
+        if (!remote.syncId) continue;
+        const local = localBySyncId.get(remote.syncId);
+        if (!local) {
+          const { id: _id, attachment: _attachment, ...cleanRemote } = remote;
+          await db.items.add({ ...cleanRemote, synced: true });
+          continue;
+        }
+        const localTime = Date.parse(local.updatedAt || local.createdAt || '');
+        const remoteTime = Date.parse(remote.updatedAt || remote.createdAt || '');
+        if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
+          const { id: _remoteId, attachment: _remoteAttachment, ...cleanRemote } = remote;
+          await db.items.update(local.id!, { ...cleanRemote, id: local.id, synced: true, attachment: local.attachment });
+        }
       }
-      const payloadItems = unsynced.map(({ attachment: _attachment, ...item }) => item);
+
+      // Push the merged device records so both directions converge on the same dataset.
+      const merged = await db.items.toArray();
+      const payloadItems = merged.map(({ attachment: _attachment, ...item }) => item);
       const response = await fetch(endpoint.trim(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'sync', spreadsheetId: spreadsheetId.trim(), items: payloadItems })
       });
-      if (!response.ok) throw new Error('HTTP ' + response.status);
+      if (!response.ok) throw new Error('บันทึกข้อมูลกลางไม่สำเร็จ HTTP ' + response.status);
       const result = await response.json();
       if (!result.ok) throw new Error(result.error || 'Sync failed');
       const confirmed: string[] = Array.isArray(result.syncedIds) ? result.syncedIds : [];
-      if (!confirmed.length && unsynced.length) throw new Error('ปลายทางยังไม่ยืนยันรายการที่บันทึก กรุณาอัปเดต Apps Script');
       const confirmedSet = new Set(confirmed);
-      const done = unsynced.filter(x => confirmedSet.has(x.syncId));
-      await db.items.bulkUpdate(done.filter(x => x.id !== undefined).map(x => ({ key: x.id!, changes: { synced: true } })));
+      if (merged.length && !confirmed.length) throw new Error('ปลายทางยังไม่ยืนยันรายการ กรุณาอัปเดต Apps Script');
+      await db.items.bulkUpdate(merged.filter(x => x.id !== undefined && confirmedSet.has(x.syncId)).map(x => ({ key: x.id!, changes: { synced: true } })));
       await load();
-      if (done.length) {
-        localStorage.setItem('sp-last-sync', new Date().toISOString());
-        setNotice('ซิงค์สำเร็จแล้ว ✓ ' + done.length + ' รายการ บันทึกลง Google Sheets เรียบร้อย');
+      localStorage.setItem('sp-last-sync', new Date().toISOString());
+      if (manual) {
+        setNotice('ซิงค์สองทางสำเร็จ ✓ ข้อมูล ' + merged.length + ' รายการตรงกับ Google Sheets แล้ว');
         setNoticeType('success');
       }
-      if (done.length !== unsynced.length) throw new Error('ซิงค์ได้บางรายการ กรุณาลองใหม่');
+      if (confirmed.length !== merged.length) throw new Error('ซิงค์ได้บางรายการ กรุณาลองใหม่');
     } catch (e) {
       setNotice('ซิงค์ไม่สำเร็จ — ข้อมูลยังอยู่ในเครื่อง: ' + (e as Error).message);
       setNoticeType('error');
@@ -186,9 +207,9 @@ export default function App() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="brand-mark"><img src="/ceo-planner-avatar.webp" alt="Ceo Planner" /></div>
-            <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Ceo Planner</h1><p className="hidden text-xs text-emerald-100 sm:block">ระบบวางแผนกิจกรรมโรงเรียน</p></div>
+            <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Ceo Planner</h1><p className="text-[11px] font-medium text-amber-200">By ผอ.สุธน</p><p className="hidden text-xs text-emerald-100 sm:block">ระบบวางแผนกิจกรรมโรงเรียน</p></div>
           </div>
-          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.7</span></div>
+          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.9</span></div>
         </div>
         <div className="mt-6 flex items-end justify-between">
           <div><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-3xl font-bold">{pending.length}<span className="ml-2 text-base font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
@@ -303,7 +324,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.7 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.9 • Asia/Bangkok</footer>
   </main>;
 }
 
