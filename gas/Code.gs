@@ -1,22 +1,31 @@
 /** Ceo Planner Google Sheets Sync API. Deploy as Web app, execute as owner. */
 const SPREADSHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
-const SHEET_NAME = 'กิจกรรม';
+const SHEET_NAME = '\u0e01\u0e34\u0e08\u0e01\u0e23\u0e23\u0e21';
 const HEADERS = ['syncId','id','title','date','time','endTime','category','location','note','status','priority','createdAt','updatedAt'];
 
 function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
-    if (p.action !== 'list') return json_({ok:true, service:'Ceo Planner Sync API', version:'v0.0.9'});
+    if (p.action !== 'list') return json_({ok:true, service:'Ceo Planner Sync API', version:'v0.0.11'});
     const ss = SpreadsheetApp.openById(String(p.spreadsheetId || SPREADSHEET_ID).trim());
     const sh = ss.getSheetByName(SHEET_NAME);
-    if (!sh || sh.getLastRow() < 2) return json_({ok:true, items:[]});
+    if (!sh || sh.getLastRow() < 2) return json_({ok:true, version:'v0.0.11', items:[]});
     const values = sh.getDataRange().getValues();
     const headers = values[0].map(String);
-    const items = values.slice(1).filter(row => row[headers.indexOf('syncId')]).map(row => {
+    const syncIdIndex = headers.indexOf('syncId');
+    const tz = Session.getScriptTimeZone() || 'Asia/Bangkok';
+    const items = syncIdIndex < 0 ? [] : values.slice(1).filter(row => row[syncIdIndex]).map(row => {
       const item = {};
       HEADERS.forEach(name => {
         const i = headers.indexOf(name);
-        if (i >= 0) item[name] = row[i] instanceof Date ? Utilities.formatDate(row[i], Session.getScriptTimeZone() || 'Asia/Bangkok', "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'") : row[i];
+        if (i >= 0) {
+          const value = row[i];
+          item[name] = value instanceof Date
+            ? (name === 'date' ? Utilities.formatDate(value, tz, 'yyyy-MM-dd')
+              : (name === 'time' || name === 'endTime') ? Utilities.formatDate(value, tz, 'HH:mm')
+              : value.toISOString())
+            : value;
+        }
       });
       item.syncId = String(item.syncId || '');
       item.status = item.status === 'done' ? 'done' : 'pending';
@@ -50,7 +59,7 @@ function doPost(e) {
       rowById.set(String(item.syncId), rowNum);
       syncedIds.push(String(item.syncId));
     });
-    return json_({ok:true, received:payload.items.length, syncedIds});
+    return json_({ok:true, version:'v0.0.11', received:payload.items.length, syncedIds});
   } catch (err) { return json_({ok:false, error:String(err)}); }
 }
 

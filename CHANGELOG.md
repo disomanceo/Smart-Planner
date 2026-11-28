@@ -1,3 +1,8 @@
+## v0.0.11 - 2026-11-28
+- Deploy Google Apps Script v0.0.11 with bidirectional Google Sheets list and upsert support.
+- Normalize date and time values using the Asia/Bangkok timezone; preserve existing sheet data and legacy columns.
+- Verify successful pull and push of existing planner activities.
+
 # Changelog
 
 ## v0.0.10 — 2026-11-28
