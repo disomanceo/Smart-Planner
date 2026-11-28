@@ -1,3 +1,7 @@
+## v0.0.15 - 2026-11-28
+- Tap a calendar date to open a new activity form with that date preselected.
+- Show all activities for the currently viewed month below the calendar, sorted by date and time.
+
 ## v0.0.14 - 2026-11-28
 - Show the active status filter in the activity list heading.
 

@@ -112,8 +112,9 @@ export default function App() {
   const done = activeItems.filter(x => x.status === 'done');
   const filtered = useMemo(() => activeItems.filter(x => (x.title + ' ' + x.note + ' ' + x.location + ' ' + x.category).toLowerCase().includes(search.toLowerCase())), [items, search]);
   const statusFiltered = statusFilter === 'all' ? filtered : filtered.filter(x => x.status === statusFilter);
+  const monthItems = useMemo(() => items.filter(x => x.date.startsWith(month + '-')).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)), [items, month]);
   const shown = tab === 'today' ? statusFiltered.filter(x => x.date === today()) : statusFiltered;
-  const openNew = () => { setEditing(null); setDraft(blank()); setPreview(null); setDetail(null); setModal(true); };
+  const openNew = (date = today()) => { setEditing(null); setDraft({ ...blank(), date }); setPreview(null); setDetail(null); setModal(true); };
   const openDetail = (x: PlannerItem) => setDetail(x);
   const openEdit = (x: PlannerItem) => { setDetail(null); setEditing(x.id!); setDraft({ ...x }); setPreview(x.attachment ? URL.createObjectURL(x.attachment) : null); setModal(true); };
 
@@ -175,7 +176,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.14</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.15</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
@@ -220,7 +221,7 @@ export default function App() {
           <p className="mt-1 text-slate-600">ข้อมูลกิจกรรม {items.length} รายการอยู่ใน IndexedDB ของอุปกรณ์นี้</p>
           <p className="text-slate-600">ยังไม่ซิงค์ {unsyncedCount} รายการ</p>
           <p className="mt-1 text-slate-600">ซิงค์ล่าสุด: {localStorage.getItem('sp-last-sync') ? new Date(localStorage.getItem('sp-last-sync')!).toLocaleString('th-TH') : 'ยังไม่มีประวัติ'}</p>
-          <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.14 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
+          <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.12 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
         </div>
       </div> : tab === 'calendar' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
@@ -229,10 +230,10 @@ export default function App() {
           <button className="iconbtn" onClick={() => setMonth(v => { const d = new Date(v + '-01'); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })}><ChevronRight /></button>
         </div>
         <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400">{['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => <div key={d} className="py-2">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; return <button key={i} disabled={!day} onClick={() => setSelectedDate(key)} className={'min-h-12 rounded-lg text-sm ' + (key === selectedDate ? 'bg-emerald-800 text-white ring-2 ring-amber-400' : count ? 'bg-amber-100 font-semibold text-emerald-900' : 'hover:bg-emerald-50')}>{day}{count > 0 && <span className="block text-[10px]">{count} งาน</span>}</button>; })}</div>
+        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; return <button key={i} disabled={!day} onClick={() => { setSelectedDate(key); openNew(key); }} className={'min-h-12 rounded-lg text-sm ' + (key === selectedDate ? 'bg-emerald-800 text-white ring-2 ring-amber-400' : count ? 'bg-amber-100 font-semibold text-emerald-900' : 'hover:bg-emerald-50')}>{day}{count > 0 && <span className="block text-[10px]">{count} งาน</span>}</button>; })}</div>
         <div className="mt-4 border-t border-amber-100 pt-3">
-          <h3 className="mb-2 text-sm font-bold text-emerald-900">กิจกรรมวันที่ {fmt(selectedDate)}</h3>
-          {items.filter(x => x.date === selectedDate).length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในวันนี้</p> : <div className="space-y-2">{items.filter(x => x.date === selectedDate).sort((a,b) => a.time.localeCompare(b.time)).map(x => <button key={x.id} onClick={() => openDetail(x)} className="flex w-full items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 text-left"><span className="mt-0.5 text-xs font-bold text-emerald-800">{x.time || 'ทั้งวัน'}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-emerald-950">{x.title}</span>{x.location && <span className="mt-1 block text-xs text-red-600">📍 {x.location}</span>}{x.note && <span className="mt-1 block text-xs text-slate-600">{x.note}</span>}</span><span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold ' + (x.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{x.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span></button>)}</div>}
+          <div className="mb-2 flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-emerald-900">กิจกรรมเดือน {new Date(month + '-01').toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</h3><button className="rounded-lg bg-emerald-800 px-3 py-2 text-xs font-semibold text-white" onClick={() => openNew(selectedDate.startsWith(month + '-') ? selectedDate : month + '-01')}><Plus size={14} className="mr-1 inline" />เพิ่มกิจกรรม</button></div>
+          {monthItems.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในเดือนนี้</p> : <div className="space-y-2">{monthItems.map(x => <button key={x.id} onClick={() => openDetail(x)} className="flex w-full items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 text-left"><span className="mt-0.5 min-w-16 text-xs font-bold text-emerald-800">{fmt(x.date)}<span className="mt-1 block font-normal">{x.time || 'ทั้งวัน'}</span></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-emerald-950">{x.title}</span>{x.location && <span className="mt-1 block text-xs text-red-600">📍 {x.location}</span>}{x.note && <span className="mt-1 block text-xs text-slate-600">{x.note}</span>}</span><span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold ' + (x.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{x.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span></button>)}</div>}
         </div>
       </div> : <>
         <div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
@@ -261,7 +262,7 @@ export default function App() {
       <div className="mx-auto flex max-w-lg items-center justify-around">
         <Nav active={tab === 'today'} icon={<Clock3 />} label="วันนี้" onClick={() => { setTab('today'); setStatusFilter('all'); }} />
         <Nav active={tab === 'all'} icon={<ListTodo />} label="ทั้งหมด" onClick={() => { setTab('all'); setStatusFilter('all'); }} />
-        <button onClick={openNew} className="-mt-7 rounded-2xl border border-amber-300 bg-gradient-to-br from-emerald-800 to-emerald-950 p-4 text-amber-100 shadow-lg shadow-emerald-900/20"><Plus size={24} /></button>
+        <button onClick={() => openNew()} className="-mt-7 rounded-2xl border border-amber-300 bg-gradient-to-br from-emerald-800 to-emerald-950 p-4 text-amber-100 shadow-lg shadow-emerald-900/20"><Plus size={24} /></button>
         <Nav active={tab === 'calendar'} icon={<CalendarDays />} label="ปฏิทิน" onClick={() => setTab('calendar')} />
         <Nav active={tab === 'settings'} icon={<Settings />} label="ตั้งค่า" onClick={() => setTab('settings')} />
       </div>
