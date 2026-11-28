@@ -99,12 +99,15 @@ export default function App() {
 
   useEffect(() => {
     localStorage.removeItem('sp-sheets-id'); localStorage.removeItem('sp-sheets-endpoint');
+    // One full reconciliation when the app is opened; no background polling.
     void load().then(() => void syncPending(false));
-    const onOnline = () => void syncPending(false);
-    const onVisible = () => { if (document.visibilityState === 'visible') void syncPending(false); };
-    window.addEventListener('online', onOnline); document.addEventListener('visibilitychange', onVisible);
-    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void syncPending(false); }, 30000);
-    return () => { window.removeEventListener('online', onOnline); document.removeEventListener('visibilitychange', onVisible); window.clearInterval(poll); };
+    // Retry only when the device reconnects and there are unsynced local changes.
+    const onOnline = async () => {
+      const pendingChanges = await db.items.filter(x => !x.synced).count();
+      if (pendingChanges > 0) void syncPending(false);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
   }, []);
 
   const activeItems = items;
@@ -125,7 +128,7 @@ export default function App() {
     const value = { ...draft, syncId: draft.syncId || newId(), title: draft.title.trim(), updatedAt: now, synced: false };
     if (editing) await db.items.update(editing, value); else await db.items.add({ ...value, createdAt: now });
     await load(); setBusy(false); setModal(false);
-    setNotice('Activity saved. Verifying Google Sheets?'); setNoticeType('info'); await syncPending(true);
+    setNotice('บันทึกกิจกรรมแล้ว กำลังซิงค์ข้อมูลไปยัง Google Sheets'); setNoticeType('info'); await syncPending(true);
   };
 
   const toggle = async (x: PlannerItem) => {
@@ -152,7 +155,7 @@ export default function App() {
   const saveSettings = async () => {
     localStorage.setItem('sp-sheets-id', DEFAULT_SHEET_ID); localStorage.setItem('sp-sheets-endpoint', DEFAULT_ENDPOINT);
     localStorage.setItem('sp-welcome-title', welcomeTitle.trim()); localStorage.setItem('sp-welcome-subtitle', welcomeSubtitle.trim());
-    setNotice('Settings saved. All devices use the same Google Sheets database.'); setNoticeType('success'); await syncPending(true);
+    setNotice('บันทึกการตั้งค่าแล้ว'); setNoticeType('success');
   };
   const monthDays = () => {
     const [y, m] = month.split('-').map(Number);
@@ -176,7 +179,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.15</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.16</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>

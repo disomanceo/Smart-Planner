@@ -1,3 +1,8 @@
+## v0.0.16 - 2026-11-28
+- Remove 30-second background sync polling and visibility-change syncs.
+- Sync once when the app opens, after activity saves/edits/status changes/deletes, and retry pending changes when the device reconnects.
+- Saving display settings no longer triggers an unnecessary Google Sheets sync.
+
 ## v0.0.15 - 2026-11-28
 - Tap a calendar date to open a new activity form with that date preselected.
 - Show all activities for the currently viewed month below the calendar, sorted by date and time.
