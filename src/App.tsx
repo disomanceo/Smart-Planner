@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw } from 'lucide-react';
 import { db, type PlannerItem, type PlannerPriority } from './db';
 
-const SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
+const DEFAULT_SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 const fmt = (s: string) => new Date(s + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
 const newId = () => crypto.randomUUID?.() || 'sp-' + Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -37,6 +37,9 @@ export default function App() {
   const [editing, setEditing] = useState<number | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [endpoint, setEndpoint] = useState(localStorage.getItem('sp-sheets-endpoint') || '');
+  const [spreadsheetId, setSpreadsheetId] = useState(localStorage.getItem('sp-sheets-id') || DEFAULT_SHEET_ID);
+  const [welcomeTitle, setWelcomeTitle] = useState(localStorage.getItem('sp-welcome-title') || 'วางแผนกิจกรรมโรงเรียนวัดไผ่มุ้ง');
+  const [welcomeSubtitle, setWelcomeSubtitle] = useState(localStorage.getItem('sp-welcome-subtitle') || 'จัดการงาน กำหนดการ และติดตามกิจกรรมได้ในที่เดียว');
   const [notice, setNotice] = useState('');
   const [noticeType, setNoticeType] = useState<'success' | 'error' | 'info'>('info');
   const [busy, setBusy] = useState(false);
@@ -68,7 +71,7 @@ export default function App() {
       const response = await fetch(endpoint.trim(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'sync', spreadsheetId: SHEET_ID, items: payloadItems })
+        body: JSON.stringify({ action: 'sync', spreadsheetId: spreadsheetId.trim(), items: payloadItems })
       });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const result = await response.json();
@@ -147,11 +150,25 @@ export default function App() {
     r.onerror = () => { setNotice('ไม่สามารถรับเสียงได้ กรุณาลองอีกครั้ง'); setNoticeType('error'); };
     r.start();
   };
-  const saveEndpoint = () => {
+  const saveSettings = async () => {
+    if (!spreadsheetId.trim()) { setNotice('กรุณาระบุ Google Spreadsheet ID'); setNoticeType('error'); return; }
+    if (endpoint.trim() && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec(?:\?.*)?$/.test(endpoint.trim())) { setNotice('กรุณาตรวจสอบ Google Apps Script Web App URL'); setNoticeType('error'); return; }
+    const previousSheetId = localStorage.getItem('sp-sheets-id') || DEFAULT_SHEET_ID;
+    const nextSheetId = spreadsheetId.trim();
     localStorage.setItem('sp-sheets-endpoint', endpoint.trim());
-    setNotice('บันทึก URL แล้ว กำลังทดสอบและซิงค์ข้อมูลที่ค้าง');
-    setNoticeType('info');
-    void syncPending(true);
+    localStorage.setItem('sp-sheets-id', nextSheetId);
+    localStorage.setItem('sp-welcome-title', welcomeTitle.trim());
+    localStorage.setItem('sp-welcome-subtitle', welcomeSubtitle.trim());
+    if (previousSheetId !== nextSheetId) {
+      const currentItems = await db.items.toArray();
+      await db.items.bulkUpdate(currentItems.filter(x => x.id !== undefined).map(x => ({ key: x.id!, changes: { synced: false } })));
+      await load();
+      setNotice('เปลี่ยน Google Sheet แล้ว กำลังเตรียมซิงค์กิจกรรมทั้งหมดไปยังชีตใหม่');
+    } else {
+      setNotice('บันทึกการตั้งค่าแล้ว' + (endpoint.trim() ? ' กำลังซิงค์รายการที่ค้าง' : ''));
+    }
+    setNoticeType('success');
+    if (endpoint.trim()) void syncPending(true);
   };
   const monthDays = () => {
     const [y, m] = month.split('-').map(Number);
@@ -170,7 +187,7 @@ export default function App() {
             <div className="brand-mark"><img src="/ceo-planner-avatar.webp" alt="Ceo Planner" /></div>
             <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Ceo Planner</h1><p className="hidden text-xs text-emerald-100 sm:block">ระบบวางแผนกิจกรรมโรงเรียน</p></div>
           </div>
-          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.4</span></div>
+          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.5</span></div>
         </div>
         <div className="mt-6 flex items-end justify-between">
           <div><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-3xl font-bold">{pending.length}<span className="ml-2 text-base font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
@@ -183,7 +200,7 @@ export default function App() {
     </header>
 
     <section className="planner-content mx-auto max-w-[1440px] space-y-5 px-5 py-5">
-      <div className="welcome-panel"><div><p className="text-sm font-semibold tracking-wide text-emerald-800">ยินดีต้อนรับ</p><h2 className="mt-1 text-2xl font-bold text-emerald-950 sm:text-3xl">วางแผนกิจกรรมโรงเรียนวัดไผ่มุ้ง</h2><p className="mt-2 text-sm text-emerald-900/80">จัดการงาน กำหนดการ และติดตามกิจกรรมได้ในที่เดียว</p></div><div className="welcome-art" aria-hidden="true">🏫</div></div>
+      <div className="welcome-panel"><div><p className="text-sm font-semibold tracking-wide text-emerald-800">ยินดีต้อนรับ</p><h2 className="mt-1 text-2xl font-bold text-emerald-950 sm:text-3xl">{welcomeTitle}</h2><p className="mt-2 text-sm text-emerald-900/80">{welcomeSubtitle}</p></div><div className="welcome-art" aria-hidden="true">🏫</div></div>
       <div className="grid grid-cols-3 gap-3">
         <Stat icon={<ListTodo />} label="ทั้งหมด" value={items.length} />
         <Stat icon={<Clock3 />} label="รอดำเนินการ" value={pending.length} />
@@ -197,12 +214,22 @@ export default function App() {
 
       {tab === 'settings' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold"><Settings className="text-emerald-800" /> การเชื่อมต่อและข้อมูล</h2>
-        <p className="mb-4 text-sm text-slate-500">Google Sheets กลางของ Smart-Planner</p>
+        <p className="mb-4 text-sm text-slate-500">ปรับข้อความหน้าแรกและกำหนด Google Sheets ที่ต้องการใช้ได้จากที่นี่</p>
+        <div className="mb-5 rounded-xl border border-amber-100 bg-amber-50/50 p-4">
+          <h3 className="mb-3 font-semibold text-emerald-900">ข้อความหน้าแรก</h3>
+          <label className="mb-1 block text-sm font-medium">หัวข้อหลัก</label>
+          <input className="field" placeholder="เช่น วางแผนกิจกรรมโรงเรียนวัดไผ่มุ้ง" value={welcomeTitle} onChange={e => setWelcomeTitle(e.target.value)} maxLength={120} />
+          <label className="mb-1 mt-3 block text-sm font-medium">ข้อความอธิบาย</label>
+          <textarea className="field min-h-20" placeholder="ข้อความรองใต้หัวข้อ" value={welcomeSubtitle} onChange={e => setWelcomeSubtitle(e.target.value)} maxLength={240} />
+        </div>
+        <h3 className="mb-3 font-semibold text-emerald-900">การเชื่อมต่อ Google Sheets</h3>
         <label className="mb-1 block text-sm font-medium">Google Apps Script Web App URL</label>
         <input className="field" placeholder="https://script.google.com/macros/s/.../exec" value={endpoint} onChange={e => setEndpoint(e.target.value)} />
-        <p className="mt-2 text-xs text-slate-500">Spreadsheet ID: {SHEET_ID}</p>
+        <label className="mb-1 mt-3 block text-sm font-medium">Google Spreadsheet ID</label>
+        <input className="field" placeholder="วาง ID ของ Google Sheet ที่นี่" value={spreadsheetId} onChange={e => setSpreadsheetId(e.target.value)} />
+        <p className="mt-2 text-xs text-slate-500">คัดลอก ID จาก URL ของ Google Sheets ระหว่าง /d/ และ /edit</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button className="primary" onClick={saveEndpoint} disabled={busy}>บันทึก URL และซิงค์</button>
+          <button className="primary" onClick={saveSettings} disabled={busy}>บันทึกการตั้งค่า</button>
           <button className="secondary" onClick={() => void syncPending(true)} disabled={busy}>{busy ? 'กำลังซิงค์…' : 'ซิงค์ข้อมูลที่ค้าง'}</button>
         </div>
         <div className="mt-6 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4 text-sm">
@@ -210,7 +237,7 @@ export default function App() {
           <p className="mt-1 text-slate-600">ข้อมูลกิจกรรม {items.length} รายการอยู่ใน IndexedDB ของอุปกรณ์นี้</p>
           <p className="text-slate-600">ยังไม่ซิงค์ {unsyncedCount} รายการ</p>
           <p className="mt-1 text-slate-600">ซิงค์ล่าสุด: {localStorage.getItem('sp-last-sync') ? new Date(localStorage.getItem('sp-last-sync')!).toLocaleString('th-TH') : 'ยังไม่มีประวัติ'}</p>
-          <p className="mt-3 text-xs text-amber-800">หลังอัปเดตสคริปต์ใน Google Apps Script และ Deploy เป็น Web App แล้ว ให้ใส่ URL ที่ลงท้ายด้วย /exec ระบบจะซิงค์อัตโนมัติหลังบันทึกและเมื่อกลับมาออนไลน์</p>
+          <p className="mt-3 text-xs text-amber-800">เมื่อเปลี่ยน Spreadsheet ID ต้องใช้ Apps Script เวอร์ชันที่รองรับการรับ ID จากแอป และ Deploy เวอร์ชันใหม่ก่อน ระบบจึงจะส่งข้อมูลไปยังชีตใหม่ได้</p>
         </div>
       </div> : tab === 'calendar' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">

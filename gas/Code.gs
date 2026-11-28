@@ -4,14 +4,16 @@ const SHEET_NAME = 'กิจกรรม';
 const HEADERS = ['syncId','id','title','date','time','endTime','category','location','note','status','priority','createdAt','updatedAt'];
 
 function doGet() {
-  return json_({ok:true, service:'Smart-Planner Sync API', version:'v0.0.3'});
+  return json_({ok:true, service:'Smart-Planner Sync API', version:'v0.0.5'});
 }
 
 function doPost(e) {
   try {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (payload.action !== 'sync' || !Array.isArray(payload.items)) throw new Error('Invalid sync payload');
-    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const targetSpreadsheetId = String(payload.spreadsheetId || SPREADSHEET_ID).trim();
+    if (!targetSpreadsheetId || !/^[a-zA-Z0-9_-]{20,}$/.test(targetSpreadsheetId)) throw new Error('Invalid spreadsheetId');
+    const ss = SpreadsheetApp.openById(targetSpreadsheetId);
     const sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
 
     if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
