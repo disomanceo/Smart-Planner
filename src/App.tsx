@@ -188,7 +188,7 @@ export default function App() {
             <div className="brand-mark"><img src="/ceo-planner-avatar.webp" alt="Ceo Planner" /></div>
             <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Ceo Planner</h1><p className="hidden text-xs text-emerald-100 sm:block">ระบบวางแผนกิจกรรมโรงเรียน</p></div>
           </div>
-          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.5</span></div>
+          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.7</span></div>
         </div>
         <div className="mt-6 flex items-end justify-between">
           <div><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-3xl font-bold">{pending.length}<span className="ml-2 text-base font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
@@ -303,7 +303,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.6 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.7 • Asia/Bangkok</footer>
   </main>;
 }
 
