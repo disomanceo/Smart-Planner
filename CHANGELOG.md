@@ -1,3 +1,8 @@
+## v0.0.18 - 2026-11-28
+- Selecting a calendar date now displays that day’s activities below the calendar; adding an activity is a separate action.
+- Add animated orange indicators for 1–2 activities and red indicators for 3 or more activities.
+- Automatically style Saturdays and Sundays as grey holidays; weekend holiday checkboxes are locked, while custom weekday holidays remain editable.
+
 ## v0.0.17 - 2026-11-28
 - Add selectable holiday dates to the calendar; holiday days display in grey and can be unchecked to restore normal styling.
 - Persist holiday selections on the current device without modifying activity records or Google Sheets data.
