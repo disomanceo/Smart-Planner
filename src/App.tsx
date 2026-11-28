@@ -37,6 +37,7 @@ export default function App() {
   const [draft, setDraft] = useState(blank());
   const [editing, setEditing] = useState<number | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState(today());
   const [endpoint, setEndpoint] = useState(localStorage.getItem('sp-sheets-endpoint') || DEFAULT_ENDPOINT);
   const [spreadsheetId, setSpreadsheetId] = useState(localStorage.getItem('sp-sheets-id') || DEFAULT_SHEET_ID);
   const [welcomeTitle, setWelcomeTitle] = useState(localStorage.getItem('sp-welcome-title') || 'วางแผนกิจกรรมโรงเรียนวัดไผ่มุ้ง');
@@ -209,21 +210,21 @@ export default function App() {
             <div className="brand-mark"><img src="/ceo-planner-avatar.webp" alt="Ceo Planner" /></div>
             <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Ceo Planner</h1><p className="text-[11px] font-medium text-amber-200">By ผอ.สุธน</p><p className="hidden text-xs text-emerald-100 sm:block">ระบบวางแผนกิจกรรมโรงเรียน</p></div>
           </div>
-          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.9</span></div>
-        </div>
-        <div className="mt-6 flex items-end justify-between">
-          <div><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-3xl font-bold">{pending.length}<span className="ml-2 text-base font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
-          <div className="text-right text-xs text-emerald-100">
-            {navigator.onLine ? <span className="flex items-center justify-end gap-1"><Cloud size={14} /> ออนไลน์</span> : <span className="flex items-center justify-end gap-1"><CloudOff size={14} /> ออฟไลน์</span>}
-            <p className="mt-1">{unsyncedCount ? 'รอซิงค์ ' + unsyncedCount + ' รายการ' : 'ซิงค์แล้วทั้งหมด'}</p>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="text-right text-[10px] leading-4 sm:text-xs">
+              <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
+              <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
+            </div>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.10</span>
+            <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
+        <div className="mt-5"><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-2xl font-bold">{pending.length}<span className="ml-2 text-sm font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
       </div>
     </header>
 
     <section className="planner-content mx-auto max-w-[1440px] space-y-5 px-5 py-5">
-      <div className="welcome-panel"><div><p className="text-sm font-semibold tracking-wide text-emerald-800">ยินดีต้อนรับ</p><h2 className="mt-1 text-2xl font-bold text-emerald-950 sm:text-3xl">{welcomeTitle}</h2><p className="mt-2 text-sm text-emerald-900/80">{welcomeSubtitle}</p></div><div className="welcome-art" aria-hidden="true">🏫</div></div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <Stat icon={<ListTodo />} label="ทั้งหมด" value={items.length} />
         <Stat icon={<Clock3 />} label="รอดำเนินการ" value={pending.length} />
         <Stat icon={<CheckCircle2 />} label="เสร็จแล้ว" value={done.length} />
@@ -234,7 +235,7 @@ export default function App() {
         <button onClick={() => setNotice('')}><X size={16} /></button>
       </div>}
 
-      {tab === 'settings' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
+      {tab === 'settings' ? <div className="rounded-xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold"><Settings className="text-emerald-800" /> การเชื่อมต่อและข้อมูล</h2>
         <p className="mb-4 text-sm text-slate-500">ปรับข้อความหน้าแรกและกำหนด Google Sheets ที่ต้องการใช้ได้จากที่นี่</p>
         <div className="mb-5 rounded-xl border border-amber-100 bg-amber-50/50 p-4">
@@ -268,15 +269,18 @@ export default function App() {
           <button className="iconbtn" onClick={() => setMonth(v => { const d = new Date(v + '-01'); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })}><ChevronRight /></button>
         </div>
         <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400">{['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => <div key={d} className="py-2">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; return <button key={i} disabled={!day} onClick={() => { setSearch(''); setTab('all'); setNotice('กิจกรรมวันที่ ' + fmt(key) + ' อยู่ในรายการด้านล่าง'); setNoticeType('info'); }} className={'min-h-12 rounded-lg text-sm ' + (key === today() ? 'bg-emerald-800 text-white' : count ? 'bg-amber-100 text-emerald-900' : 'hover:bg-emerald-50')}>{day}{count > 0 && <span className="block text-[10px]">{count} งาน</span>}</button>; })}</div>
-        <div className="mt-4 border-t border-amber-100 pt-3 text-xs text-slate-500">แตะวันที่เพื่อดูรายการกิจกรรม</div>
+        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; return <button key={i} disabled={!day} onClick={() => setSelectedDate(key)} className={'min-h-12 rounded-lg text-sm ' + (key === selectedDate ? 'bg-emerald-800 text-white ring-2 ring-amber-400' : count ? 'bg-amber-100 font-semibold text-emerald-900' : 'hover:bg-emerald-50')}>{day}{count > 0 && <span className="block text-[10px]">{count} งาน</span>}</button>; })}</div>
+        <div className="mt-4 border-t border-amber-100 pt-3">
+          <h3 className="mb-2 text-sm font-bold text-emerald-900">กิจกรรมวันที่ {fmt(selectedDate)}</h3>
+          {items.filter(x => x.date === selectedDate).length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในวันนี้</p> : <div className="space-y-2">{items.filter(x => x.date === selectedDate).sort((a,b) => a.time.localeCompare(b.time)).map(x => <button key={x.id} onClick={() => openEdit(x)} className="flex w-full items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 text-left"><span className="mt-0.5 text-xs font-bold text-emerald-800">{x.time || 'ทั้งวัน'}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-emerald-950">{x.title}</span>{x.location && <span className="mt-1 block text-xs text-red-600">📍 {x.location}</span>}{x.note && <span className="mt-1 block text-xs text-slate-600">{x.note}</span>}</span><span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold ' + (x.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{x.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span></button>)}</div>}
+        </div>
       </div> : <>
         <div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
         <div className="flex items-center justify-between"><h2 className="font-semibold">{tab === 'today' ? 'กิจกรรมวันนี้' : 'กิจกรรมทั้งหมด'}</h2><button className="text-sm font-medium text-emerald-800" onClick={() => setTab(tab === 'today' ? 'all' : 'today')}>{tab === 'today' ? 'ดูทั้งหมด' : 'เฉพาะวันนี้'}</button></div>
         <div className="space-y-2">
           {shown.length === 0 ? <div className="rounded-2xl border border-amber-100 bg-white py-12 text-center text-sm text-slate-400"><CalendarDays className="mx-auto mb-2" size={28} />ยังไม่มีกิจกรรมในรายการนี้</div> : shown.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)).map(x => {
             const due = dueMeta(x);
-            return <article key={x.id} className={'flex gap-3 rounded-2xl border bg-white p-4 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
+            return <article key={x.id} className={'flex gap-3 rounded-xl border bg-white p-3 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
               <button onClick={() => void toggle(x)} className={'mt-1 h-6 w-6 shrink-0 rounded-full border ' + (x.status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent')}><Check size={15} /></button>
               <button onClick={() => openEdit(x)} className="min-w-0 flex-1 text-left">
                 <div className="flex flex-wrap items-center gap-2">
@@ -284,7 +288,7 @@ export default function App() {
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800">{x.category}</span>
                   {due && <span className={'rounded-full border px-2 py-0.5 text-[10px] font-semibold ' + due.cls}>{due.label}</span>}
                 </div>
-                <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500"><span>{fmt(x.date)}</span>{x.time && <span className="flex items-center gap-1"><Clock3 size={12} />{x.time}{x.endTime ? ' - ' + x.endTime : ''}</span>}{x.location && <span className="flex items-center gap-1"><MapPin size={12} />{x.location}</span>}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"><span className="rounded-md bg-sky-100 px-2 py-1 font-semibold text-sky-800">{fmt(x.date)}</span>{x.time && <span className="flex items-center gap-1 text-slate-600"><Clock3 size={12} />{x.time}{x.endTime ? ' - ' + x.endTime : ''}</span>}{x.location && <span className="flex items-center gap-1 text-red-600"><MapPin size={13} className="text-red-600" />{x.location}</span>}</p>
               </button>
               <span title={x.synced ? 'ซิงค์แล้ว' : 'รอซิงค์'} className={'mt-1 ' + (x.synced ? 'text-emerald-600' : 'text-amber-500')}>{x.synced ? <Cloud size={16} /> : <CloudOff size={16} />}</span>
             </article>;
@@ -324,12 +328,17 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.9 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.10 • Asia/Bangkok</footer>
   </main>;
 }
 
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
-  return <div className="rounded-2xl border border-amber-100 bg-white p-3 shadow-sm"><div className="mb-2 text-emerald-800">{icon}</div><p className="text-xl font-bold">{value}</p><p className="text-[11px] text-slate-500">{label}</p></div>;
+  const tone = label === 'รอดำเนินการ'
+    ? 'border-orange-300 bg-orange-50 text-orange-800'
+    : label === 'เสร็จแล้ว'
+      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+      : 'border-sky-300 bg-sky-50 text-sky-800';
+  return <div className={'flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 shadow-sm sm:gap-3 sm:px-3 ' + tone}><div className="shrink-0">{icon}</div><div className="min-w-0"><p className="text-lg font-bold leading-5 sm:text-xl">{value}</p><p className="truncate text-[10px] font-semibold sm:text-xs">{label}</p></div></div>;
 }
 function Nav({ active, icon, label, onClick }: { active: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
   return <button onClick={onClick} className={'flex min-w-14 flex-col items-center gap-1 px-2 py-1 text-[10px] ' + (active ? 'text-emerald-800' : 'text-slate-400')}>{icon}{label}</button>;
