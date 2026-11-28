@@ -3,6 +3,7 @@ import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, C
 import { db, type PlannerItem, type PlannerPriority } from './db';
 
 const DEFAULT_SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
+const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_-GnSM3pxt7NDS_7DClGQ185tSzWmXf1Vjnf-XC0p1nsivQ2NrGcgUYOefydiguHRyQ/exec';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 const fmt = (s: string) => new Date(s + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
 const newId = () => crypto.randomUUID?.() || 'sp-' + Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -36,7 +37,7 @@ export default function App() {
   const [draft, setDraft] = useState(blank());
   const [editing, setEditing] = useState<number | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [endpoint, setEndpoint] = useState(localStorage.getItem('sp-sheets-endpoint') || '');
+  const [endpoint, setEndpoint] = useState(localStorage.getItem('sp-sheets-endpoint') || DEFAULT_ENDPOINT);
   const [spreadsheetId, setSpreadsheetId] = useState(localStorage.getItem('sp-sheets-id') || DEFAULT_SHEET_ID);
   const [welcomeTitle, setWelcomeTitle] = useState(localStorage.getItem('sp-welcome-title') || 'วางแผนกิจกรรมโรงเรียนวัดไผ่มุ้ง');
   const [welcomeSubtitle, setWelcomeSubtitle] = useState(localStorage.getItem('sp-welcome-subtitle') || 'จัดการงาน กำหนดการ และติดตามกิจกรรมได้ในที่เดียว');
@@ -237,7 +238,7 @@ export default function App() {
           <p className="mt-1 text-slate-600">ข้อมูลกิจกรรม {items.length} รายการอยู่ใน IndexedDB ของอุปกรณ์นี้</p>
           <p className="text-slate-600">ยังไม่ซิงค์ {unsyncedCount} รายการ</p>
           <p className="mt-1 text-slate-600">ซิงค์ล่าสุด: {localStorage.getItem('sp-last-sync') ? new Date(localStorage.getItem('sp-last-sync')!).toLocaleString('th-TH') : 'ยังไม่มีประวัติ'}</p>
-          <p className="mt-3 text-xs text-amber-800">เมื่อเปลี่ยน Spreadsheet ID ต้องใช้ Apps Script เวอร์ชันที่รองรับการรับ ID จากแอป และ Deploy เวอร์ชันใหม่ก่อน ระบบจึงจะส่งข้อมูลไปยังชีตใหม่ได้</p>
+          <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.5 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
         </div>
       </div> : tab === 'calendar' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
@@ -302,7 +303,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.4 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.6 • Asia/Bangkok</footer>
   </main>;
 }
 
