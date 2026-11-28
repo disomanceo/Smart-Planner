@@ -1,3 +1,6 @@
+## v0.0.13 - 2026-11-28
+- Polish dashboard filter labels and card click targets.
+
 ## v0.0.12 - 2026-11-28
 - Fix cross-device sync using one fixed Google Sheets database, automatic refresh and read-after-write verification.
 - Add replicated soft-delete tombstones to prevent deleted activities from reappearing on other devices.

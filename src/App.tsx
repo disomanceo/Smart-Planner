@@ -175,7 +175,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.12</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.13</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
@@ -185,9 +185,9 @@ export default function App() {
 
     <section className="planner-content mx-auto max-w-[1440px] space-y-5 px-5 py-5">
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <Stat icon={<ListTodo onClick={() => { setTab("all"); setStatusFilter("all"); }} />} label="ทั้งหมด" value={items.length} onClick={() => { setTab("all"); setStatusFilter("all"); }} />
-        <Stat icon={<Clock3 onClick={() => { setTab("all"); setStatusFilter("pending"); }} />} label="รอดำเนินการ" value={pending.length} onClick={() => { setTab("all"); setStatusFilter("pending"); }} />
-        <Stat icon={<CheckCircle2 onClick={() => { setTab("all"); setStatusFilter("done"); }} />} label="เสร็จแล้ว" value={done.length} onClick={() => { setTab("all"); setStatusFilter("done"); }} />
+        <Stat icon={<ListTodo />} label="ทั้งหมด" value={items.length} onClick={() => { setTab("all"); setStatusFilter("all"); }} />
+        <Stat icon={<Clock3 />} label="รอดำเนินการ" value={pending.length} onClick={() => { setTab("all"); setStatusFilter("pending"); }} />
+        <Stat icon={<CheckCircle2 />} label="เสร็จแล้ว" value={done.length} onClick={() => { setTab("all"); setStatusFilter("done"); }} />
       </div>
 
       {notice && <div className={'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ' + (noticeType === 'success' ? 'border-emerald-300 bg-emerald-100 text-emerald-900' : noticeType === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
@@ -220,7 +220,7 @@ export default function App() {
           <p className="mt-1 text-slate-600">ข้อมูลกิจกรรม {items.length} รายการอยู่ใน IndexedDB ของอุปกรณ์นี้</p>
           <p className="text-slate-600">ยังไม่ซิงค์ {unsyncedCount} รายการ</p>
           <p className="mt-1 text-slate-600">ซิงค์ล่าสุด: {localStorage.getItem('sp-last-sync') ? new Date(localStorage.getItem('sp-last-sync')!).toLocaleString('th-TH') : 'ยังไม่มีประวัติ'}</p>
-          <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.12 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
+          <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.13 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
         </div>
       </div> : tab === 'calendar' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
@@ -289,7 +289,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.12 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.13 • Asia/Bangkok</footer>
   </main>;
 }
 
