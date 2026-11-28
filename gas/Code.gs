@@ -49,12 +49,13 @@ function doPost(e) {
     let header = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
     HEADERS.forEach(name => { if (!header.includes(name)) { const col = sh.getLastColumn() + 1; sh.getRange(1, col).setValue(name); header.push(name); } });
     const col = Object.fromEntries(HEADERS.map(name => [name, header.indexOf(name) + 1]));
-    const rowById = new Map();
-    if (sh.getLastRow() > 1) sh.getRange(2, col.syncId, sh.getLastRow() - 1, 1).getValues().forEach((r,i) => { if (r[0]) rowById.set(String(r[0]), i + 2); });
     const syncedIds = [];
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
+      // Read the row index while holding the lock so simultaneous devices cannot append duplicates.
+      const rowById = new Map();
+      if (sh.getLastRow() > 1) sh.getRange(2, col.syncId, sh.getLastRow() - 1, 1).getValues().forEach((r,i) => { if (r[0]) rowById.set(String(r[0]), i + 2); });
       payload.items.forEach(item => {
         if (!item.syncId) throw new Error('Missing syncId');
         const existingRow = rowById.get(String(item.syncId));
