@@ -167,10 +167,10 @@ export default function App() {
       <div className="relative mx-auto max-w-5xl px-5 pb-7 pt-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl border border-amber-300/30 bg-amber-300/10 p-3 text-amber-200"><CalendarDays size={25} /></div>
-            <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Smart-Planner</h1></div>
+            <div className="brand-mark"><img src="/ceo-planner-avatar.webp" alt="Ceo Planner" /></div>
+            <div><p className="text-xs tracking-wide text-amber-100">วางแผน • บันทึก • ติดตาม</p><h1 className="text-2xl font-bold">Ceo Planner</h1><p className="hidden text-xs text-emerald-100 sm:block">ระบบวางแผนกิจกรรมโรงเรียน</p></div>
           </div>
-          <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.3</span>
+          <div className="hidden items-center gap-3 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-12 w-12 rounded-full border-2 border-amber-300 bg-white object-contain" /><span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-3 py-1 text-xs text-amber-100">v0.0.4</span></div>
         </div>
         <div className="mt-6 flex items-end justify-between">
           <div><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-3xl font-bold">{pending.length}<span className="ml-2 text-base font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
@@ -182,7 +182,8 @@ export default function App() {
       </div>
     </header>
 
-    <section className="mx-auto max-w-5xl space-y-5 px-5 py-5">
+    <section className="planner-content mx-auto max-w-[1440px] space-y-5 px-5 py-5">
+      <div className="welcome-panel"><div><p className="text-sm font-semibold tracking-wide text-emerald-800">ยินดีต้อนรับ</p><h2 className="mt-1 text-2xl font-bold text-emerald-950 sm:text-3xl">วางแผนกิจกรรมโรงเรียนวัดไผ่มุ้ง</h2><p className="mt-2 text-sm text-emerald-900/80">จัดการงาน กำหนดการ และติดตามกิจกรรมได้ในที่เดียว</p></div><div className="welcome-art" aria-hidden="true">🏫</div></div>
       <div className="grid grid-cols-3 gap-3">
         <Stat icon={<ListTodo />} label="ทั้งหมด" value={items.length} />
         <Stat icon={<Clock3 />} label="รอดำเนินการ" value={pending.length} />
@@ -274,7 +275,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Smart-Planner • v0.0.3 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.4 • Asia/Bangkok</footer>
   </main>;
 }
 

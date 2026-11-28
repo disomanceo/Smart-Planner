@@ -4,18 +4,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
-    includeAssets: ['favicon.svg'],
+    includeAssets: ['favicon.svg', 'ceo-planner-avatar.webp'],
     manifest: {
-      name: 'Smart-Planner', short_name: 'Planner',
-      description: 'ระบบวางแผนและจัดการกิจกรรมอัจฉริยะ',
-      theme_color: '#0f766e', background_color: '#f8fafc',
+      name: 'Ceo Planner', short_name: 'Ceo Planner',
+      description: 'ระบบวางแผนและจัดการกิจกรรมโรงเรียน',
+      theme_color: '#00552d', background_color: '#f7f7ef',
       display: 'standalone', orientation: 'portrait',
       start_url: '/', scope: '/',
       icons: [
+        { src: '/ceo-planner-avatar.webp', sizes: '192x192', type: 'image/webp' },
         { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }
       ]
     },
-    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'], navigateFallback: '/index.html' }
+    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'], navigateFallback: '/index.html' }
   })]
 });
 
