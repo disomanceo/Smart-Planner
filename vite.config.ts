@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
-    includeAssets: ['favicon.svg', 'ceo-planner-avatar.webp'],
+    includeAssets: ['favicon.svg', 'ceo-planner-avatar.webp', 'ceo-planner-icon.svg'],
     manifest: {
       name: 'Ceo Planner', short_name: 'Ceo Planner',
       description: 'ระบบวางแผนและจัดการกิจกรรมโรงเรียน',
@@ -12,8 +12,8 @@ export default defineConfig({
       display: 'standalone', orientation: 'portrait',
       start_url: '/', scope: '/',
       icons: [
-        { src: '/ceo-planner-avatar.webp', sizes: '192x192', type: 'image/webp' },
-        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }
+        { src: '/ceo-planner-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+        { src: '/ceo-planner-avatar.webp', sizes: '192x192', type: 'image/webp' }
       ]
     },
     workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'], navigateFallback: '/index.html' }
