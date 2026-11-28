@@ -16,6 +16,7 @@ export type PlannerItem = {
   createdAt: string;
   updatedAt: string;
   synced: boolean;
+  deletedAt?: string;
   attachment?: Blob;
 };
 
@@ -32,6 +33,7 @@ class PlannerDB extends Dexie {
           item.synced ??= false;
         });
       });
+    this.version(3).stores({ items: '++id,date,status,synced,category,updatedAt,syncId,priority,deletedAt' });
   }
 }
 export const db = new PlannerDB();

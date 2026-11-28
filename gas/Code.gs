@@ -1,15 +1,15 @@
 /** Ceo Planner Google Sheets Sync API. Deploy as Web app, execute as owner. */
 const SPREADSHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
 const SHEET_NAME = '\u0e01\u0e34\u0e08\u0e01\u0e23\u0e23\u0e21';
-const HEADERS = ['syncId','id','title','date','time','endTime','category','location','note','status','priority','createdAt','updatedAt'];
+const HEADERS = ['syncId','id','title','date','time','endTime','category','location','note','status','priority','createdAt','updatedAt','deletedAt'];
 
 function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
-    if (p.action !== 'list') return json_({ok:true, service:'Ceo Planner Sync API', version:'v0.0.11'});
+    if (p.action !== 'list') return json_({ok:true, service:'Ceo Planner Sync API', version:'v0.0.12'});
     const ss = SpreadsheetApp.openById(String(p.spreadsheetId || SPREADSHEET_ID).trim());
     const sh = ss.getSheetByName(SHEET_NAME);
-    if (!sh || sh.getLastRow() < 2) return json_({ok:true, version:'v0.0.11', items:[]});
+    if (!sh || sh.getLastRow() < 2) return json_({ok:true, version:'v0.0.12', items:[]});
     const values = sh.getDataRange().getValues();
     const headers = values[0].map(String);
     const syncIdIndex = headers.indexOf('syncId');
@@ -52,14 +52,33 @@ function doPost(e) {
     const rowById = new Map();
     if (sh.getLastRow() > 1) sh.getRange(2, col.syncId, sh.getLastRow() - 1, 1).getValues().forEach((r,i) => { if (r[0]) rowById.set(String(r[0]), i + 2); });
     const syncedIds = [];
-    payload.items.forEach(item => {
-      if (!item.syncId) throw new Error('Missing syncId');
-      const rowNum = rowById.get(String(item.syncId)) || sh.getLastRow() + 1;
-      HEADERS.forEach(name => sh.getRange(rowNum, col[name]).setValue(item[name] == null ? '' : item[name]));
-      rowById.set(String(item.syncId), rowNum);
-      syncedIds.push(String(item.syncId));
-    });
-    return json_({ok:true, version:'v0.0.11', received:payload.items.length, syncedIds});
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      payload.items.forEach(item => {
+        if (!item.syncId) throw new Error('Missing syncId');
+        const existingRow = rowById.get(String(item.syncId));
+        const rowNum = existingRow || sh.getLastRow() + 1;
+        if (existingRow) {
+          const existingUpdated = sh.getRange(rowNum, col.updatedAt).getValue();
+          const existingTime = existingUpdated instanceof Date ? existingUpdated.getTime() : Date.parse(String(existingUpdated || ''));
+          const incomingTime = Date.parse(String(item.updatedAt || item.createdAt || ''));
+          if (Number.isFinite(existingTime) && Number.isFinite(incomingTime) && existingTime > incomingTime) {
+            syncedIds.push(String(item.syncId));
+            return;
+          }
+        }
+        const width = Math.max(sh.getLastColumn(), HEADERS.length);
+        const rowValues = existingRow ? sh.getRange(rowNum, 1, 1, width).getValues()[0] : new Array(width).fill('');
+        HEADERS.forEach(name => { rowValues[col[name] - 1] = item[name] == null ? '' : item[name]; });
+        sh.getRange(rowNum, 1, 1, width).setValues([rowValues]);
+        rowById.set(String(item.syncId), rowNum);
+        syncedIds.push(String(item.syncId));
+      });
+    } finally {
+      lock.releaseLock();
+    }
+    return json_({ok:true, version:'v0.0.12', received:payload.items.length, syncedIds});
   } catch (err) { return json_({ok:false, error:String(err)}); }
 }
 

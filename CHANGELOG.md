@@ -1,3 +1,8 @@
+## v0.0.12 - 2026-11-28
+- Fix cross-device sync using one fixed Google Sheets database, automatic refresh and read-after-write verification.
+- Add replicated soft-delete tombstones to prevent deleted activities from reappearing on other devices.
+- Add activity detail view with edit, complete and delete actions; make dashboard cards clickable and compact the header.
+
 ## v0.0.11 - 2026-11-28
 - Deploy Google Apps Script v0.0.11 with bidirectional Google Sheets list and upsert support.
 - Normalize date and time values using the Asia/Bangkok timezone; preserve existing sheet data and legacy columns.

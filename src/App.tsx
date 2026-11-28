@@ -34,134 +34,109 @@ export default function App() {
   const [tab, setTab] = useState<'today' | 'all' | 'calendar' | 'settings'>('today');
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
+  const [detail, setDetail] = useState<PlannerItem | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'done'>('all');
   const [draft, setDraft] = useState(blank());
   const [editing, setEditing] = useState<number | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [selectedDate, setSelectedDate] = useState(today());
-  const [endpoint, setEndpoint] = useState(localStorage.getItem('sp-sheets-endpoint') || DEFAULT_ENDPOINT);
-  const [spreadsheetId, setSpreadsheetId] = useState(localStorage.getItem('sp-sheets-id') || DEFAULT_SHEET_ID);
+  // One fixed shared database for every browser/device.
+  const [endpoint] = useState(DEFAULT_ENDPOINT);
+  const [spreadsheetId] = useState(DEFAULT_SHEET_ID);
   const [welcomeTitle, setWelcomeTitle] = useState(localStorage.getItem('sp-welcome-title') || 'วางแผนกิจกรรมโรงเรียนวัดไผ่มุ้ง');
   const [welcomeSubtitle, setWelcomeSubtitle] = useState(localStorage.getItem('sp-welcome-subtitle') || 'จัดการงาน กำหนดการ และติดตามกิจกรรมได้ในที่เดียว');
   const [notice, setNotice] = useState('');
   const [noticeType, setNoticeType] = useState<'success' | 'error' | 'info'>('info');
   const [busy, setBusy] = useState(false);
+  const [unsyncedCount, setUnsyncedCount] = useState(0);
   const syncLock = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
-  const load = async () => setItems(await db.items.orderBy('date').toArray());
+  const load = async () => { const all = await db.items.orderBy('date').toArray(); setItems(all.filter(x => !x.deletedAt)); setUnsyncedCount(all.filter(x => !x.synced).length); };
 
-  const syncPending = async (manual = false) => {
-    if (!endpoint.trim()) {
-      if (manual) { setNotice('กรุณาตั้งค่า Google Apps Script Web App URL ก่อน'); setNoticeType('info'); setTab('settings'); }
-      return;
-    }
-    if (!navigator.onLine) {
-      if (manual) { setNotice('ขณะนี้ออฟไลน์ ข้อมูลจะรอซิงค์เมื่อกลับมาออนไลน์'); setNoticeType('info'); }
-      return;
-    }
-    if (syncLock.current) return;
-    syncLock.current = true;
-    setBusy(true);
+  const syncPending = async (manual = false): Promise<boolean> => {
+    if (!navigator.onLine) { if (manual) { setNotice('Offline. Changes will sync when this device reconnects.'); setNoticeType('info'); } return false; }
+    if (syncLock.current) return false;
+    syncLock.current = true; setBusy(true);
     try {
-      // Pull the shared sheet first, then merge by syncId and updatedAt.
-      const pullUrl = endpoint.trim() + '?action=list&spreadsheetId=' + encodeURIComponent(spreadsheetId.trim());
-      const pullResponse = await fetch(pullUrl, { method: 'GET', cache: 'no-store' });
-      if (!pullResponse.ok) throw new Error('อ่านข้อมูลกลางไม่สำเร็จ HTTP ' + pullResponse.status);
-      const pulled = await pullResponse.json();
-      if (!pulled.ok || !Array.isArray(pulled.items)) throw new Error(pulled.error || 'รูปแบบข้อมูลกลางไม่ถูกต้อง');
-
+      const pull = async () => {
+        const response = await fetch(DEFAULT_ENDPOINT + '?action=list&spreadsheetId=' + encodeURIComponent(DEFAULT_SHEET_ID) + '&_=' + Date.now(), { cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not read Google Sheets. HTTP ' + response.status);
+        const data = await response.json();
+        if (!data.ok || !Array.isArray(data.items)) throw new Error(data.error || 'Invalid shared database response');
+        return data.items as PlannerItem[];
+      };
+      const mergeRemote = async (remoteItems: PlannerItem[]) => {
+        for (const remote of remoteItems) {
+          if (!remote.syncId) continue;
+          const local = await db.items.where('syncId').equals(remote.syncId).first();
+          if (!local) { const { id: _id, attachment: _attachment, ...clean } = remote; await db.items.add({ ...clean, synced: true }); continue; }
+          const lt = Date.parse(local.updatedAt || local.createdAt || ''); const rt = Date.parse(remote.updatedAt || remote.createdAt || '');
+          if (!Number.isFinite(lt) || (Number.isFinite(rt) && rt >= lt)) { const { id: _id, attachment: _attachment, ...clean } = remote; await db.items.update(local.id!, { ...clean, id: local.id, synced: true, attachment: local.attachment }); }
+        }
+      };
+      await mergeRemote(await pull());
       const localItems = await db.items.toArray();
-      const localBySyncId = new Map(localItems.map(x => [x.syncId, x]));
-      for (const remote of pulled.items as PlannerItem[]) {
-        if (!remote.syncId) continue;
-        const local = localBySyncId.get(remote.syncId);
-        if (!local) {
-          const { id: _id, attachment: _attachment, ...cleanRemote } = remote;
-          await db.items.add({ ...cleanRemote, synced: true });
-          continue;
-        }
-        const localTime = Date.parse(local.updatedAt || local.createdAt || '');
-        const remoteTime = Date.parse(remote.updatedAt || remote.createdAt || '');
-        if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
-          const { id: _remoteId, attachment: _remoteAttachment, ...cleanRemote } = remote;
-          await db.items.update(local.id!, { ...cleanRemote, id: local.id, synced: true, attachment: local.attachment });
-        }
-      }
-
-      // Push the merged device records so both directions converge on the same dataset.
-      const merged = await db.items.toArray();
-      const payloadItems = merged.map(({ attachment: _attachment, ...item }) => item);
-      const response = await fetch(endpoint.trim(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'sync', spreadsheetId: spreadsheetId.trim(), items: payloadItems })
-      });
-      if (!response.ok) throw new Error('บันทึกข้อมูลกลางไม่สำเร็จ HTTP ' + response.status);
-      const result = await response.json();
-      if (!result.ok) throw new Error(result.error || 'Sync failed');
-      const confirmed: string[] = Array.isArray(result.syncedIds) ? result.syncedIds : [];
-      const confirmedSet = new Set(confirmed);
-      if (merged.length && !confirmed.length) throw new Error('ปลายทางยังไม่ยืนยันรายการ กรุณาอัปเดต Apps Script');
-      await db.items.bulkUpdate(merged.filter(x => x.id !== undefined && confirmedSet.has(x.syncId)).map(x => ({ key: x.id!, changes: { synced: true } })));
-      await load();
-      localStorage.setItem('sp-last-sync', new Date().toISOString());
-      if (manual) {
-        setNotice('ซิงค์สองทางสำเร็จ ✓ ข้อมูล ' + merged.length + ' รายการตรงกับ Google Sheets แล้ว');
-        setNoticeType('success');
-      }
-      if (confirmed.length !== merged.length) throw new Error('ซิงค์ได้บางรายการ กรุณาลองใหม่');
-    } catch (e) {
-      setNotice('ซิงค์ไม่สำเร็จ — ข้อมูลยังอยู่ในเครื่อง: ' + (e as Error).message);
-      setNoticeType('error');
-    } finally {
-      syncLock.current = false;
-      setBusy(false);
-    }
+      const payloadItems = localItems.map(({ attachment: _attachment, ...item }) => item);
+      const response = await fetch(DEFAULT_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'sync', spreadsheetId: DEFAULT_SHEET_ID, items: payloadItems }) });
+      if (!response.ok) throw new Error('Could not save Google Sheets. HTTP ' + response.status);
+      const result = await response.json(); if (!result.ok) throw new Error(result.error || 'Google Sheets rejected the update');
+      const confirmed = new Set<string>(Array.isArray(result.syncedIds) ? result.syncedIds : []);
+      if (confirmed.size !== localItems.length) throw new Error('Google Sheets did not confirm every activity');
+      const verifiedItems = await pull(); await mergeRemote(verifiedItems);
+      const verifiedIds = new Set(verifiedItems.map(x => x.syncId).filter(Boolean));
+      const afterMerge = await db.items.toArray();
+      const missing = afterMerge.filter(x => !verifiedIds.has(x.syncId));
+      if (missing.length) throw new Error(missing.length + ' activities are missing from the shared database');
+      await db.items.bulkUpdate(afterMerge.filter(x => x.id !== undefined && verifiedIds.has(x.syncId)).map(x => ({ key: x.id!, changes: { synced: true } })));
+      await load(); localStorage.setItem('sp-last-sync', new Date().toISOString());
+      if (manual) { setNotice('Google Sheets sync verified: ' + verifiedItems.length + ' activities.'); setNoticeType('success'); }
+      return true;
+    } catch (e) { setNotice('Sync failed; changes remain saved on this device: ' + (e as Error).message); setNoticeType('error'); return false; }
+    finally { syncLock.current = false; setBusy(false); }
   };
 
   useEffect(() => {
+    localStorage.removeItem('sp-sheets-id'); localStorage.removeItem('sp-sheets-endpoint');
     void load().then(() => void syncPending(false));
-    const onOnline = () => { setNotice('กลับมาออนไลน์แล้ว กำลังตรวจสอบรายการที่รอซิงค์'); setNoticeType('info'); void syncPending(false); };
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
+    const onOnline = () => void syncPending(false);
+    const onVisible = () => { if (document.visibilityState === 'visible') void syncPending(false); };
+    window.addEventListener('online', onOnline); document.addEventListener('visibilitychange', onVisible);
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void syncPending(false); }, 30000);
+    return () => { window.removeEventListener('online', onOnline); document.removeEventListener('visibilitychange', onVisible); window.clearInterval(poll); };
   }, []);
 
-  const pending = items.filter(x => x.status === 'pending');
-  const done = items.filter(x => x.status === 'done');
-  const unsyncedCount = items.filter(x => !x.synced).length;
-  const filtered = useMemo(() => items.filter(x => (x.title + ' ' + x.note + ' ' + x.location + ' ' + x.category).toLowerCase().includes(search.toLowerCase())), [items, search]);
-  const shown = tab === 'today' ? filtered.filter(x => x.date === today()) : filtered;
-  const openNew = () => { setEditing(null); setDraft(blank()); setPreview(null); setModal(true); };
-  const openEdit = (x: PlannerItem) => { setEditing(x.id!); setDraft({ ...x }); setPreview(x.attachment ? URL.createObjectURL(x.attachment) : null); setModal(true); };
+  const activeItems = items;
+  const pending = activeItems.filter(x => x.status === 'pending');
+  const done = activeItems.filter(x => x.status === 'done');
+  const filtered = useMemo(() => activeItems.filter(x => (x.title + ' ' + x.note + ' ' + x.location + ' ' + x.category).toLowerCase().includes(search.toLowerCase())), [items, search]);
+  const statusFiltered = statusFilter === 'all' ? filtered : filtered.filter(x => x.status === statusFilter);
+  const shown = tab === 'today' ? statusFiltered.filter(x => x.date === today()) : statusFiltered;
+  const openNew = () => { setEditing(null); setDraft(blank()); setPreview(null); setDetail(null); setModal(true); };
+  const openDetail = (x: PlannerItem) => setDetail(x);
+  const openEdit = (x: PlannerItem) => { setDetail(null); setEditing(x.id!); setDraft({ ...x }); setPreview(x.attachment ? URL.createObjectURL(x.attachment) : null); setModal(true); };
+
 
   const save = async () => {
-    if (!draft.title.trim()) { setNotice('กรุณาระบุชื่อกิจกรรม'); setNoticeType('info'); return; }
-    setBusy(true);
-    const now = new Date().toISOString();
+    if (!draft.title.trim()) { setNotice('Please enter an activity title.'); setNoticeType('info'); return; }
+    setBusy(true); const now = new Date().toISOString();
     const value = { ...draft, syncId: draft.syncId || newId(), title: draft.title.trim(), updatedAt: now, synced: false };
-    if (editing) await db.items.update(editing, value);
-    else await db.items.add({ ...value, createdAt: now });
-    await load();
-    setBusy(false);
-    setModal(false);
-    if (endpoint.trim()) {
-      setNotice('บันทึกในอุปกรณ์แล้ว กำลังซิงค์ Google Sheets…');
-      setNoticeType('info');
-      void syncPending(false);
-    } else {
-      setNotice('บันทึกในอุปกรณ์แล้ว — ตั้งค่า Google Apps Script Web App URL เพื่อเปิดซิงค์อัตโนมัติ');
-      setNoticeType('info');
-    }
+    if (editing) await db.items.update(editing, value); else await db.items.add({ ...value, createdAt: now });
+    await load(); setBusy(false); setModal(false);
+    setNotice('Activity saved. Verifying Google Sheets?'); setNoticeType('info'); await syncPending(true);
   };
 
   const toggle = async (x: PlannerItem) => {
     await db.items.update(x.id!, { status: x.status === 'done' ? 'pending' : 'done', updatedAt: new Date().toISOString(), synced: false });
-    await load();
-    void syncPending(false);
+    await load(); await syncPending(true);
+    const updated = await db.items.where('syncId').equals(x.syncId).first(); if (updated && !updated.deletedAt) setDetail(updated);
   };
   const remove = async (x: PlannerItem) => {
-    if (confirm('ลบกิจกรรมนี้หรือไม่?')) { await db.items.delete(x.id!); await load(); setModal(false); }
+    if (!confirm('Delete this activity from all devices after syncing with Google Sheets?')) return;
+    const now = new Date().toISOString(); await db.items.update(x.id!, { deletedAt: now, updatedAt: now, synced: false });
+    await load(); setModal(false); setDetail(null);
+    if (navigator.onLine) await syncPending(true); else { setNotice('Delete queued. It will sync when this device is online.'); setNoticeType('info'); }
   };
   const attach = (f?: File) => { if (!f) return; setDraft(d => ({ ...d, attachment: f })); setPreview(URL.createObjectURL(f)); };
   const voice = () => {
@@ -174,24 +149,9 @@ export default function App() {
     r.start();
   };
   const saveSettings = async () => {
-    if (!spreadsheetId.trim()) { setNotice('กรุณาระบุ Google Spreadsheet ID'); setNoticeType('error'); return; }
-    if (endpoint.trim() && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec(?:\?.*)?$/.test(endpoint.trim())) { setNotice('กรุณาตรวจสอบ Google Apps Script Web App URL'); setNoticeType('error'); return; }
-    const previousSheetId = localStorage.getItem('sp-sheets-id') || DEFAULT_SHEET_ID;
-    const nextSheetId = spreadsheetId.trim();
-    localStorage.setItem('sp-sheets-endpoint', endpoint.trim());
-    localStorage.setItem('sp-sheets-id', nextSheetId);
-    localStorage.setItem('sp-welcome-title', welcomeTitle.trim());
-    localStorage.setItem('sp-welcome-subtitle', welcomeSubtitle.trim());
-    if (previousSheetId !== nextSheetId) {
-      const currentItems = await db.items.toArray();
-      await db.items.bulkUpdate(currentItems.filter(x => x.id !== undefined).map(x => ({ key: x.id!, changes: { synced: false } })));
-      await load();
-      setNotice('เปลี่ยน Google Sheet แล้ว กำลังเตรียมซิงค์กิจกรรมทั้งหมดไปยังชีตใหม่');
-    } else {
-      setNotice('บันทึกการตั้งค่าแล้ว' + (endpoint.trim() ? ' กำลังซิงค์รายการที่ค้าง' : ''));
-    }
-    setNoticeType('success');
-    if (endpoint.trim()) void syncPending(true);
+    localStorage.setItem('sp-sheets-id', DEFAULT_SHEET_ID); localStorage.setItem('sp-sheets-endpoint', DEFAULT_ENDPOINT);
+    localStorage.setItem('sp-welcome-title', welcomeTitle.trim()); localStorage.setItem('sp-welcome-subtitle', welcomeSubtitle.trim());
+    setNotice('Settings saved. All devices use the same Google Sheets database.'); setNoticeType('success'); await syncPending(true);
   };
   const monthDays = () => {
     const [y, m] = month.split('-').map(Number);
@@ -204,7 +164,7 @@ export default function App() {
     <header className="relative overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-700 text-white">
       <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full border border-amber-300/20" />
       <div className="pointer-events-none absolute -right-4 -top-8 h-48 w-48 rounded-full border border-amber-300/20" />
-      <div className="relative mx-auto max-w-5xl px-5 pb-7 pt-6">
+      <div className="relative mx-auto max-w-5xl px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="brand-mark"><img src="/ceo-planner-avatar.webp" alt="Ceo Planner" /></div>
@@ -215,19 +175,19 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.11</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.12</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
-        <div className="mt-5"><p className="text-sm text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-1 text-2xl font-bold">{pending.length}<span className="ml-2 text-sm font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
+        <div className="mt-3"><p className="text-xs text-emerald-100">{new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="mt-0.5 text-xl font-bold">{pending.length}<span className="ml-2 text-sm font-normal text-emerald-100">รายการที่ต้องทำ</span></p></div>
       </div>
     </header>
 
     <section className="planner-content mx-auto max-w-[1440px] space-y-5 px-5 py-5">
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <Stat icon={<ListTodo />} label="ทั้งหมด" value={items.length} />
-        <Stat icon={<Clock3 />} label="รอดำเนินการ" value={pending.length} />
-        <Stat icon={<CheckCircle2 />} label="เสร็จแล้ว" value={done.length} />
+        <Stat icon={<ListTodo onClick={() => { setTab("all"); setStatusFilter("all"); }} />} label="ทั้งหมด" value={items.length} onClick={() => { setTab("all"); setStatusFilter("all"); }} />
+        <Stat icon={<Clock3 onClick={() => { setTab("all"); setStatusFilter("pending"); }} />} label="รอดำเนินการ" value={pending.length} onClick={() => { setTab("all"); setStatusFilter("pending"); }} />
+        <Stat icon={<CheckCircle2 onClick={() => { setTab("all"); setStatusFilter("done"); }} />} label="เสร็จแล้ว" value={done.length} onClick={() => { setTab("all"); setStatusFilter("done"); }} />
       </div>
 
       {notice && <div className={'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ' + (noticeType === 'success' ? 'border-emerald-300 bg-emerald-100 text-emerald-900' : noticeType === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
@@ -247,9 +207,9 @@ export default function App() {
         </div>
         <h3 className="mb-3 font-semibold text-emerald-900">การเชื่อมต่อ Google Sheets</h3>
         <label className="mb-1 block text-sm font-medium">Google Apps Script Web App URL</label>
-        <input className="field" placeholder="https://script.google.com/macros/s/.../exec" value={endpoint} onChange={e => setEndpoint(e.target.value)} />
+        <input className="field" value={DEFAULT_ENDPOINT} readOnly />
         <label className="mb-1 mt-3 block text-sm font-medium">Google Spreadsheet ID</label>
-        <input className="field" placeholder="วาง ID ของ Google Sheet ที่นี่" value={spreadsheetId} onChange={e => setSpreadsheetId(e.target.value)} />
+        <input className="field" placeholder="วาง ID ของ Google Sheet ที่นี่" value={DEFAULT_SHEET_ID} readOnly />
         <p className="mt-2 text-xs text-slate-500">คัดลอก ID จาก URL ของ Google Sheets ระหว่าง /d/ และ /edit</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button className="primary" onClick={saveSettings} disabled={busy}>บันทึกการตั้งค่า</button>
@@ -260,7 +220,7 @@ export default function App() {
           <p className="mt-1 text-slate-600">ข้อมูลกิจกรรม {items.length} รายการอยู่ใน IndexedDB ของอุปกรณ์นี้</p>
           <p className="text-slate-600">ยังไม่ซิงค์ {unsyncedCount} รายการ</p>
           <p className="mt-1 text-slate-600">ซิงค์ล่าสุด: {localStorage.getItem('sp-last-sync') ? new Date(localStorage.getItem('sp-last-sync')!).toLocaleString('th-TH') : 'ยังไม่มีประวัติ'}</p>
-          <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.11 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
+          <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.12 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
         </div>
       </div> : tab === 'calendar' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
@@ -272,7 +232,7 @@ export default function App() {
         <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; return <button key={i} disabled={!day} onClick={() => setSelectedDate(key)} className={'min-h-12 rounded-lg text-sm ' + (key === selectedDate ? 'bg-emerald-800 text-white ring-2 ring-amber-400' : count ? 'bg-amber-100 font-semibold text-emerald-900' : 'hover:bg-emerald-50')}>{day}{count > 0 && <span className="block text-[10px]">{count} งาน</span>}</button>; })}</div>
         <div className="mt-4 border-t border-amber-100 pt-3">
           <h3 className="mb-2 text-sm font-bold text-emerald-900">กิจกรรมวันที่ {fmt(selectedDate)}</h3>
-          {items.filter(x => x.date === selectedDate).length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในวันนี้</p> : <div className="space-y-2">{items.filter(x => x.date === selectedDate).sort((a,b) => a.time.localeCompare(b.time)).map(x => <button key={x.id} onClick={() => openEdit(x)} className="flex w-full items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 text-left"><span className="mt-0.5 text-xs font-bold text-emerald-800">{x.time || 'ทั้งวัน'}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-emerald-950">{x.title}</span>{x.location && <span className="mt-1 block text-xs text-red-600">📍 {x.location}</span>}{x.note && <span className="mt-1 block text-xs text-slate-600">{x.note}</span>}</span><span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold ' + (x.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{x.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span></button>)}</div>}
+          {items.filter(x => x.date === selectedDate).length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในวันนี้</p> : <div className="space-y-2">{items.filter(x => x.date === selectedDate).sort((a,b) => a.time.localeCompare(b.time)).map(x => <button key={x.id} onClick={() => openDetail(x)} className="flex w-full items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 text-left"><span className="mt-0.5 text-xs font-bold text-emerald-800">{x.time || 'ทั้งวัน'}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-emerald-950">{x.title}</span>{x.location && <span className="mt-1 block text-xs text-red-600">📍 {x.location}</span>}{x.note && <span className="mt-1 block text-xs text-slate-600">{x.note}</span>}</span><span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold ' + (x.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{x.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span></button>)}</div>}
         </div>
       </div> : <>
         <div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
@@ -282,7 +242,7 @@ export default function App() {
             const due = dueMeta(x);
             return <article key={x.id} className={'flex gap-3 rounded-xl border bg-white p-3 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
               <button onClick={() => void toggle(x)} className={'mt-1 h-6 w-6 shrink-0 rounded-full border ' + (x.status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent')}><Check size={15} /></button>
-              <button onClick={() => openEdit(x)} className="min-w-0 flex-1 text-left">
+              <button onClick={() => openDetail(x)} className="min-w-0 flex-1 text-left">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className={'font-semibold ' + (x.status === 'done' ? 'text-slate-400 line-through' : '')}>{x.title}</p>
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800">{x.category}</span>
@@ -299,14 +259,15 @@ export default function App() {
 
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-amber-200 bg-white/95 px-3 pb-safe pt-2 backdrop-blur">
       <div className="mx-auto flex max-w-lg items-center justify-around">
-        <Nav active={tab === 'today'} icon={<Clock3 />} label="วันนี้" onClick={() => setTab('today')} />
-        <Nav active={tab === 'all'} icon={<ListTodo />} label="ทั้งหมด" onClick={() => setTab('all')} />
+        <Nav active={tab === 'today'} icon={<Clock3 />} label="วันนี้" onClick={() => { setTab('today'); setStatusFilter('all'); }} />
+        <Nav active={tab === 'all'} icon={<ListTodo />} label="ทั้งหมด" onClick={() => { setTab('all'); setStatusFilter('all'); }} />
         <button onClick={openNew} className="-mt-7 rounded-2xl border border-amber-300 bg-gradient-to-br from-emerald-800 to-emerald-950 p-4 text-amber-100 shadow-lg shadow-emerald-900/20"><Plus size={24} /></button>
         <Nav active={tab === 'calendar'} icon={<CalendarDays />} label="ปฏิทิน" onClick={() => setTab('calendar')} />
         <Nav active={tab === 'settings'} icon={<Settings />} label="ตั้งค่า" onClick={() => setTab('settings')} />
       </div>
     </nav>
 
+    {detail && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"><div className="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{detail.title}</h2><button className="iconbtn" onClick={() => setDetail(null)}><X /></button></div><div className="space-y-3 text-sm"><div className="flex flex-wrap gap-2"><span className="rounded-full bg-emerald-100 px-3 py-1">{detail.category}</span><span className="rounded-full bg-slate-100 px-3 py-1">{detail.status === "done" ? "Completed" : "Pending"}</span><span className="rounded-full bg-amber-100 px-3 py-1">{detail.priority}</span></div><p><b>Date:</b> {fmt(detail.date)}</p><p><b>Time:</b> {detail.time || "Not specified"} {detail.endTime ? "- " + detail.endTime : ""}</p><p><b>Location:</b> {detail.location || "Not specified"}</p><div className="rounded-xl bg-slate-50 p-3"><b>Details</b><p className="mt-1 whitespace-pre-wrap">{detail.note || "No additional details"}</p></div></div><div className="mt-5 grid grid-cols-2 gap-2"><button className="primary" onClick={() => openEdit(detail)}>Edit</button><button className="secondary" onClick={() => void toggle(detail)}>{detail.status === "done" ? "Reopen" : "Mark complete"}</button><button className="col-span-2 rounded-xl border border-red-200 px-4 py-3 font-semibold text-red-700" onClick={() => void remove(detail)}><Trash2 className="mr-2 inline" size={16}/>Delete activity</button></div></div></div>}
     {modal && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
       <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border-t-2 border-amber-300 bg-white p-5 sm:rounded-3xl">
         <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{editing ? 'แก้ไขกิจกรรม' : 'เพิ่มกิจกรรมใหม่'}</h2><button className="iconbtn" onClick={() => setModal(false)}><X /></button></div>
@@ -328,17 +289,17 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.11 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.12 • Asia/Bangkok</footer>
   </main>;
 }
 
-function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+function Stat({ icon, label, value, onClick }: { icon: React.ReactNode; label: string; value: number; onClick: () => void }) {
   const tone = label === 'รอดำเนินการ'
     ? 'border-orange-300 bg-orange-50 text-orange-800'
     : label === 'เสร็จแล้ว'
       ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
       : 'border-sky-300 bg-sky-50 text-sky-800';
-  return <div className={'flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 shadow-sm sm:gap-3 sm:px-3 ' + tone}><div className="shrink-0">{icon}</div><div className="min-w-0"><p className="text-lg font-bold leading-5 sm:text-xl">{value}</p><p className="truncate text-[10px] font-semibold sm:text-xs">{label}</p></div></div>;
+  return <button type="button" onClick={onClick} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left shadow-sm transition hover:shadow-md active:scale-[.98] sm:gap-3 sm:px-3 ' + tone}><div className="shrink-0">{icon}</div><div className="min-w-0"><p className="text-lg font-bold leading-5 sm:text-xl">{value}</p><p className="truncate text-[10px] font-semibold sm:text-xs">{label}</p></div></button>;
 }
 function Nav({ active, icon, label, onClick }: { active: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
   return <button onClick={onClick} className={'flex min-w-14 flex-col items-center gap-1 px-2 py-1 text-[10px] ' + (active ? 'text-emerald-800' : 'text-slate-400')}>{icon}{label}</button>;
