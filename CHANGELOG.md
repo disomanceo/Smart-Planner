@@ -1,3 +1,8 @@
+## v0.0.19 - 2026-11-29
+- Remove calendar date checkbox overlays; holiday marking is now managed from the selected date popup.
+- Tapping a date opens a popup with that day’s activities, holiday controls, and an add-activity action.
+- Add horizontal swipe navigation between months on touch devices while retaining the previous/next buttons.
+
 ## v0.0.18 - 2026-11-28
 - Selecting a calendar date now displays that day’s activities below the calendar; adding an activity is a separate action.
 - Add animated orange indicators for 1–2 activities and red indicators for 3 or more activities.
