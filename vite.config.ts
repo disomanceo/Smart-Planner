@@ -16,7 +16,7 @@ export default defineConfig({
         { src: '/ceo-planner-avatar.webp', sizes: '192x192', type: 'image/webp' }
       ]
     },
-    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'], navigateFallback: '/index.html' }
+    workbox: { importScripts: ['/push-handler.js'], globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'], navigateFallback: '/index.html' }
   })]
 });
 

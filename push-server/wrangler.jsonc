@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ceo-planner-push",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "kv_namespaces": [
+    { "binding": "SUBSCRIPTIONS", "id": "2a0ec1a9465b42638cc9313fd5e82e7d" }
+  ],
+  "vars": {
+    "ACTIVITIES_URL": "https://script.google.com/macros/s/AKfycby_-GnSM3pxt7NDS_7DClGQ185tSzWmXf1Vjnf-XC0p1nsivQ2NrGcgUYOefydiguHRyQ/exec",
+    "ALLOWED_ORIGIN": "https://ceo-planner.pages.dev"
+  },
+  "triggers": { "crons": ["* * * * *"] }
+}

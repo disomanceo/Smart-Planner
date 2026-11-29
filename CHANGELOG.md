@@ -1,3 +1,9 @@
+## v0.0.22 - 2026-11-29
+- Add Cloudflare Push Worker with VAPID Web Push delivery and one-minute scheduled checks against the shared Google Sheets activity list.
+- Add per-device push subscription registration, unsubscribe, server-side test notification, and Service Worker push display/click handling.
+- Send reminders 1 day, 30 minutes, and 15 minutes before pending activities; deduplicate each reminder and remove expired subscriptions.
+- Preserve existing Google Sheets activity data and keep browser-only reminders as fallback when Push is not enabled.
+
 ## v0.0.21 - 2026-11-29
 - Add browser notifications for activity reminders 1 day, 30 minutes, and 15 minutes before start time.
 - Add notification permission controls and a test-notification button in Settings.
