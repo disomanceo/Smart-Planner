@@ -1,3 +1,11 @@
+## v0.0.21 - 2026-11-29
+- Add browser notifications for activity reminders 1 day, 30 minutes, and 15 minutes before start time.
+- Add notification permission controls and a test-notification button in Settings.
+- Reminder checks run while the app is active/in the browser; server push for fully closed-app delivery remains a separate backend enhancement.
+
+## v0.0.20 - 2026-11-29
+- Highlight today's date in the monthly calendar with a gold outline, subtle shadow, and วันนี้ label.
+
 ## v0.0.19 - 2026-11-29
 - Remove calendar date checkbox overlays; holiday marking is now managed from the selected date popup.
 - Tapping a date opens a popup with that day’s activities, holiday controls, and an add-activity action.

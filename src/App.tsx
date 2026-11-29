@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw, Bell, BellRing } from 'lucide-react';
 import { db, type PlannerItem, type PlannerPriority } from './db';
 
 const DEFAULT_SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
@@ -59,6 +59,8 @@ export default function App() {
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [notificationEnabled, setNotificationEnabled] = useState(() => localStorage.getItem('sp-notifications-enabled') === 'true');
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => 'Notification' in window ? Notification.permission : 'unsupported');
 
   useEffect(() => { localStorage.setItem('sp-holiday-dates', JSON.stringify(holidayDates)); }, [holidayDates]);
 
@@ -121,6 +123,35 @@ export default function App() {
     return () => window.removeEventListener('online', onOnline);
   }, []);
 
+  useEffect(() => {
+    if (!notificationEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const checkReminders = () => {
+      const now = Date.now();
+      for (const item of items) {
+        if (item.status !== 'pending' || item.deletedAt || !item.date) continue;
+        const eventTime = item.time || '09:00';
+        const eventAt = new Date(item.date + 'T' + eventTime + ':00+07:00').getTime();
+        if (!Number.isFinite(eventAt) || eventAt <= now) continue;
+        for (const minutes of [1440, 30, 15]) {
+          const reminderAt = eventAt - minutes * 60_000;
+          if (now < reminderAt || now >= reminderAt + 90_000) continue;
+          const key = 'sp-notified:' + item.syncId + ':' + minutes;
+          if (localStorage.getItem(key)) continue;
+          const lead = minutes === 1440 ? 'พรุ่งนี้' : 'อีก ' + minutes + ' นาที';
+          const body = item.title + ' • ' + lead + ' (' + eventTime + ' น.)' + (item.location ? ' • ' + item.location : '');
+          const notification = new Notification('Ceo Planner: ใกล้ถึงกำหนดการ', { body, icon: '/ceo-planner-avatar.webp', tag: key });
+          notification.onclick = () => { window.focus(); setTab('today'); notification.close(); };
+          localStorage.setItem(key, new Date().toISOString());
+        }
+      }
+    };
+    checkReminders();
+    const timer = window.setInterval(checkReminders, 30_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') checkReminders(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [items, notificationEnabled]);
+
   const activeItems = items;
   const pending = activeItems.filter(x => x.status === 'pending');
   const done = activeItems.filter(x => x.status === 'done');
@@ -168,6 +199,24 @@ export default function App() {
     localStorage.setItem('sp-welcome-title', welcomeTitle.trim()); localStorage.setItem('sp-welcome-subtitle', welcomeSubtitle.trim());
     setNotice('บันทึกการตั้งค่าแล้ว'); setNoticeType('success');
   };
+  const enableNotifications = async () => {
+    if (!('Notification' in window)) { setNotificationPermission('unsupported'); setNotice('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน กรุณาเปิด Ceo Planner ผ่าน Chrome หรือเพิ่มเป็นแอปบนหน้าจอหลัก'); setNoticeType('error'); return; }
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+    if (permission === 'granted') { localStorage.setItem('sp-notifications-enabled', 'true'); setNotificationEnabled(true); setNotice('เปิดใช้งานการแจ้งเตือนแล้ว'); setNoticeType('success'); }
+    else { localStorage.setItem('sp-notifications-enabled', 'false'); setNotificationEnabled(false); setNotice(permission === 'denied' ? 'ยังไม่ได้รับอนุญาต กรุณาอนุญาตการแจ้งเตือนในการตั้งค่าเว็บไซต์ของเบราว์เซอร์' : 'ยังไม่ได้อนุญาตการแจ้งเตือน'); setNoticeType('info'); }
+  };
+  const testNotification = async () => {
+    if (!('Notification' in window)) { setNotice('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน'); setNoticeType('error'); return; }
+    let permission = Notification.permission;
+    if (permission !== 'granted') { permission = await Notification.requestPermission(); setNotificationPermission(permission); }
+    if (permission !== 'granted') { setNotice('ไม่สามารถทดสอบได้ เนื่องจากยังไม่ได้อนุญาตการแจ้งเตือน'); setNoticeType('error'); return; }
+    localStorage.setItem('sp-notifications-enabled', 'true'); setNotificationEnabled(true);
+    const n = new Notification('Ceo Planner — ทดสอบการแจ้งเตือน', { body: 'ระบบแจ้งเตือนพร้อมใช้งานแล้ว ตัวอย่าง: แจ้งล่วงหน้า 1 วัน, 30 นาที และ 15 นาที', icon: '/ceo-planner-avatar.webp', tag: 'ceo-planner-test-' + Date.now() });
+    n.onclick = () => { window.focus(); n.close(); };
+    setNotice('ส่งการแจ้งเตือนทดสอบแล้ว หากไม่เห็นข้อความ ให้ตรวจสอบการตั้งค่าการแจ้งเตือนของอุปกรณ์'); setNoticeType('success');
+  };
+  const disableNotifications = () => { localStorage.setItem('sp-notifications-enabled', 'false'); setNotificationEnabled(false); setNotice('ปิดการแจ้งเตือนแล้ว'); setNoticeType('info'); };
   const changeMonth = (offset: number) => setMonth(current => { const [year, monthNumber] = current.split('-').map(Number); const date = new Date(year, monthNumber - 1 + offset, 1); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0'); });
   const onCalendarTouchStart = (event: React.TouchEvent<HTMLDivElement>) => { touchStartX.current = event.touches[0].clientX; touchStartY.current = event.touches[0].clientY; };
   const onCalendarTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => { if (touchStartX.current === null || touchStartY.current === null) return; const dx = event.changedTouches[0].clientX - touchStartX.current; const dy = event.changedTouches[0].clientY - touchStartY.current; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.25) changeMonth(dx < 0 ? 1 : -1); touchStartX.current = null; touchStartY.current = null; };
@@ -194,7 +243,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.20</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.21</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
@@ -217,6 +266,16 @@ export default function App() {
       {tab === 'settings' ? <div className="rounded-xl border border-amber-200/70 bg-white p-5 shadow-sm">
         <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold"><Settings className="text-emerald-800" /> การเชื่อมต่อและข้อมูล</h2>
         <p className="mb-4 text-sm text-slate-500">ปรับข้อความหน้าแรกและกำหนด Google Sheets ที่ต้องการใช้ได้จากที่นี่</p>
+        <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+          <div className="mb-2 flex items-center gap-2"><BellRing className="text-emerald-800" /><h3 className="font-semibold text-emerald-950">ระบบแจ้งเตือนกิจกรรม</h3></div>
+          <p className="mb-3 text-sm text-slate-600">แจ้งเตือนล่วงหน้า 1 วัน, 30 นาที และ 15 นาทีก่อนเริ่มกิจกรรม (กิจกรรมที่ไม่ระบุเวลาใช้ 09:00 น.)</p>
+          <p className="mb-3 text-xs text-slate-600">สถานะสิทธิ์: {notificationPermission === 'unsupported' ? 'เบราว์เซอร์ไม่รองรับ' : notificationPermission === 'granted' ? 'อนุญาตแล้ว' : notificationPermission === 'denied' ? 'ถูกปฏิเสธ — ต้องแก้ในตั้งค่าเว็บไซต์' : 'ยังไม่ได้อนุญาต'} · {notificationEnabled ? 'เปิดระบบอยู่' : 'ปิดระบบอยู่'}</p>
+          <div className="flex flex-wrap gap-2">
+            {notificationEnabled ? <button className="secondary" onClick={disableNotifications}><Bell size={16} /> ปิดการแจ้งเตือน</button> : <button className="primary" onClick={() => void enableNotifications()}><Bell size={16} /> เปิดใช้งานการแจ้งเตือน</button>}
+            <button className="secondary" onClick={() => void testNotification()}><BellRing size={16} /> ทดสอบการแจ้งเตือน</button>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-slate-500">หมายเหตุ: รุ่นนี้ตรวจสอบกำหนดการขณะ Ceo Planner เปิดทำงานอยู่หรือถูกพักไว้ในเบราว์เซอร์ หากปิดแอป/ปิดเบราว์เซอร์ทั้งหมดหรืออุปกรณ์หยุดทำงาน จะยังไม่สามารถรับประกันการแจ้งเตือนได้ การแจ้งเตือนแบบ Push ขณะปิดแอปต้องเชื่อมระบบ Push Server เพิ่มเติม</p>
+        </div>
         <div className="mb-5 rounded-xl border border-amber-100 bg-amber-50/50 p-4">
           <h3 className="mb-3 font-semibold text-emerald-900">ข้อความหน้าแรก</h3>
           <label className="mb-1 block text-sm font-medium">หัวข้อหลัก</label>
