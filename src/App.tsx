@@ -76,7 +76,7 @@ export default function App() {
     syncLock.current = true; setBusy(true);
     try {
       const pull = async () => {
-        const response = await fetch(DEFAULT_ENDPOINT + '?action=list&spreadsheetId=' + encodeURIComponent(DEFAULT_SHEET_ID) + '&_=' + Date.now(), { cache: 'no-store' });
+        const response = await fetch(DEFAULT_ENDPOINT + '?action=list&_=' + Date.now(), { cache: 'no-store' });
         if (!response.ok) throw new Error('Could not read Google Sheets. HTTP ' + response.status);
         const data = await response.json();
         if (!data.ok || !Array.isArray(data.items)) throw new Error(data.error || 'Invalid shared database response');
@@ -411,7 +411,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.21 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.22 • Asia/Bangkok</footer>
   </main>;
 }
 
