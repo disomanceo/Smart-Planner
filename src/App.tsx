@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, Eye, EyeOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw, Bell, BellRing } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw, Bell, BellRing } from 'lucide-react';
 import { db, type PlannerItem, type PlannerPriority } from './db';
 
 const DEFAULT_SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
@@ -38,7 +38,6 @@ export default function App() {
   const [detail, setDetail] = useState<PlannerItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'done'>('all');
   const [pastActivitiesCollapsed, setPastActivitiesCollapsed] = useState(true);
-  const [hideCompleted, setHideCompleted] = useState(false);
   const [draft, setDraft] = useState(blank());
   const [editing, setEditing] = useState<number | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -164,8 +163,7 @@ export default function App() {
   const statusFiltered = statusFilter === 'all' ? filtered : filtered.filter(x => x.status === statusFilter);
   const monthItems = useMemo(() => items.filter(x => x.date.startsWith(month + '-')).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)), [items, month]);
   const baseShown = tab === 'today' ? statusFiltered.filter(x => x.date === today()) : statusFiltered;
-  const shown = hideCompleted && statusFilter !== 'done' ? baseShown.filter(x => x.status !== 'done') : baseShown;
-  const completedCount = baseShown.filter(x => x.status === 'done').length;
+  const shown = baseShown;
   const sortedShown = [...shown].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   const pastActivities = tab === 'all' ? sortedShown.filter(x => x.date < today()) : [];
   const currentAndFutureActivities = tab === 'all' ? sortedShown.filter(x => x.date >= today()) : sortedShown;
@@ -300,7 +298,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.24</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.25</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
@@ -371,15 +369,7 @@ export default function App() {
           {monthItems.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในเดือนนี้</p> : <div className="space-y-2">{monthItems.map(x => <button key={x.id} onClick={() => { setSelectedDate(x.date); openDetail(x); }} className="flex w-full items-start gap-3 rounded-lg border border-emerald-100 bg-white p-3 text-left"><span className="mt-0.5 min-w-16 text-xs font-bold text-emerald-800">{fmt(x.date)}<span className="mt-1 block font-normal">{x.time || 'ทั้งวัน'}</span></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-emerald-950">{x.title}</span>{x.location && <span className="mt-1 block text-xs text-red-600">📍 {x.location}</span>}</span><span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold ' + (x.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{x.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span></button>)}</div>}
         </div>
       </div> : <>
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
-          <button type="button" aria-pressed={hideCompleted} onClick={() => { setHideCompleted(value => !value); if (statusFilter === 'done') setStatusFilter('all'); }} className={'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold shadow-sm transition ' + (hideCompleted ? 'border-emerald-700 bg-emerald-800 text-white' : 'border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50')} title={hideCompleted ? 'แสดงกิจกรรมที่เสร็จแล้ว' : 'ซ่อนกิจกรรมที่เสร็จแล้ว'}>
-            {hideCompleted ? <Eye size={16} /> : <EyeOff size={16} />}
-            <span className="hidden sm:inline">{hideCompleted ? 'แสดงงานที่เสร็จแล้ว' : 'ซ่อนงานที่เสร็จแล้ว'}</span>
-            <span className="sm:hidden">{hideCompleted ? 'แสดงงานเสร็จ' : 'ซ่อนงานเสร็จ'}</span>
-            {completedCount > 0 && <span className={'rounded-full px-1.5 py-0.5 text-[10px] ' + (hideCompleted ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800')}>{completedCount}</span>}
-          </button>
-        </div>
+        <div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
         <div className="flex items-center justify-between"><h2 className="font-semibold">{statusFilter === "pending" ? "Pending activities" : statusFilter === "done" ? "Completed activities" : tab === "today" ? "Today activities" : "All activities"}</h2><button className="text-sm font-medium text-emerald-800" onClick={() => setTab(tab === 'today' ? 'all' : 'today')}>{tab === 'today' ? 'ดูทั้งหมด' : 'เฉพาะวันนี้'}</button></div>
         <div className="space-y-3">
           {shown.length === 0 ? <div className="rounded-2xl border border-amber-100 bg-white py-12 text-center text-sm text-slate-400"><CalendarDays className="mx-auto mb-2" size={28} />ยังไม่มีกิจกรรมในรายการนี้</div> : <>
