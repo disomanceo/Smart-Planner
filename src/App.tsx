@@ -37,6 +37,7 @@ export default function App() {
   const [modal, setModal] = useState(false);
   const [detail, setDetail] = useState<PlannerItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'done'>('all');
+  const [pastActivitiesCollapsed, setPastActivitiesCollapsed] = useState(true);
   const [draft, setDraft] = useState(blank());
   const [editing, setEditing] = useState<number | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -162,6 +163,24 @@ export default function App() {
   const statusFiltered = statusFilter === 'all' ? filtered : filtered.filter(x => x.status === statusFilter);
   const monthItems = useMemo(() => items.filter(x => x.date.startsWith(month + '-')).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)), [items, month]);
   const shown = tab === 'today' ? statusFiltered.filter(x => x.date === today()) : statusFiltered;
+  const sortedShown = [...shown].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  const pastActivities = tab === 'all' ? sortedShown.filter(x => x.date < today()) : [];
+  const currentAndFutureActivities = tab === 'all' ? sortedShown.filter(x => x.date >= today()) : sortedShown;
+  const renderActivityCards = (list: PlannerItem[]) => list.map(x => {
+    const due = dueMeta(x);
+    return <article key={x.id} className={'flex gap-3 rounded-xl border bg-white p-3 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
+      <button onClick={() => void toggle(x)} className={'mt-1 h-6 w-6 shrink-0 rounded-full border ' + (x.status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent')}><Check size={15} /></button>
+      <button onClick={() => openDetail(x)} className="min-w-0 flex-1 text-left">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className={'font-semibold ' + (x.status === 'done' ? 'text-slate-400 line-through' : '')}>{x.title}</p>
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800">{x.category}</span>
+          {due && <span className={'rounded-full border px-2 py-0.5 text-[10px] font-semibold ' + due.cls}>{due.label}</span>}
+        </div>
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"><span className="rounded-md bg-sky-100 px-2 py-1 font-semibold text-sky-800">{fmt(x.date)}</span>{x.time && <span className="flex items-center gap-1 text-slate-600"><Clock3 size={12} />{x.time}{x.endTime ? ' - ' + x.endTime : ''}</span>}{x.location && <span className="flex items-center gap-1 text-red-600"><MapPin size={13} className="text-red-600" />{x.location}</span>}</p>
+      </button>
+      <span title={x.synced ? 'ซิงค์แล้ว' : 'รอซิงค์'} className={'mt-1 ' + (x.synced ? 'text-emerald-600' : 'text-amber-500')}>{x.synced ? <Cloud size={16} /> : <CloudOff size={16} />}</span>
+    </article>;
+  });
   const openNew = (date = today()) => { setDayPopup(false); setEditing(null); setDraft({ ...blank(), date }); setPreview(null); setDetail(null); setModal(true); };
   const openDetail = (x: PlannerItem) => { setDayPopup(false); setDetail(x); };
   const openEdit = (x: PlannerItem) => { setDetail(null); setEditing(x.id!); setDraft({ ...x }); setPreview(x.attachment ? URL.createObjectURL(x.attachment) : null); setModal(true); };
@@ -278,7 +297,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.22</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.23</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
@@ -351,22 +370,18 @@ export default function App() {
       </div> : <>
         <div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
         <div className="flex items-center justify-between"><h2 className="font-semibold">{statusFilter === "pending" ? "Pending activities" : statusFilter === "done" ? "Completed activities" : tab === "today" ? "Today activities" : "All activities"}</h2><button className="text-sm font-medium text-emerald-800" onClick={() => setTab(tab === 'today' ? 'all' : 'today')}>{tab === 'today' ? 'ดูทั้งหมด' : 'เฉพาะวันนี้'}</button></div>
-        <div className="space-y-2">
-          {shown.length === 0 ? <div className="rounded-2xl border border-amber-100 bg-white py-12 text-center text-sm text-slate-400"><CalendarDays className="mx-auto mb-2" size={28} />ยังไม่มีกิจกรรมในรายการนี้</div> : shown.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)).map(x => {
-            const due = dueMeta(x);
-            return <article key={x.id} className={'flex gap-3 rounded-xl border bg-white p-3 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
-              <button onClick={() => void toggle(x)} className={'mt-1 h-6 w-6 shrink-0 rounded-full border ' + (x.status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent')}><Check size={15} /></button>
-              <button onClick={() => openDetail(x)} className="min-w-0 flex-1 text-left">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className={'font-semibold ' + (x.status === 'done' ? 'text-slate-400 line-through' : '')}>{x.title}</p>
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800">{x.category}</span>
-                  {due && <span className={'rounded-full border px-2 py-0.5 text-[10px] font-semibold ' + due.cls}>{due.label}</span>}
-                </div>
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"><span className="rounded-md bg-sky-100 px-2 py-1 font-semibold text-sky-800">{fmt(x.date)}</span>{x.time && <span className="flex items-center gap-1 text-slate-600"><Clock3 size={12} />{x.time}{x.endTime ? ' - ' + x.endTime : ''}</span>}{x.location && <span className="flex items-center gap-1 text-red-600"><MapPin size={13} className="text-red-600" />{x.location}</span>}</p>
+        <div className="space-y-3">
+          {shown.length === 0 ? <div className="rounded-2xl border border-amber-100 bg-white py-12 text-center text-sm text-slate-400"><CalendarDays className="mx-auto mb-2" size={28} />ยังไม่มีกิจกรรมในรายการนี้</div> : <>
+            {tab === 'all' && pastActivities.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80">
+              <button type="button" onClick={() => setPastActivitiesCollapsed(value => !value)} aria-expanded={!pastActivitiesCollapsed} className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100">
+                <span className="flex items-center gap-2"><Clock3 size={16} className="text-slate-500" />กิจกรรมที่ผ่านมาแล้ว <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">{pastActivities.length}</span></span>
+                <span className="flex items-center gap-1 text-xs font-medium text-emerald-800">{pastActivitiesCollapsed ? 'แสดงรายการ' : 'ซ่อนรายการ'} <ChevronRight size={16} className={'transition-transform ' + (pastActivitiesCollapsed ? '' : 'rotate-90')} /></span>
               </button>
-              <span title={x.synced ? 'ซิงค์แล้ว' : 'รอซิงค์'} className={'mt-1 ' + (x.synced ? 'text-emerald-600' : 'text-amber-500')}>{x.synced ? <Cloud size={16} /> : <CloudOff size={16} />}</span>
-            </article>;
-          })}
+              {!pastActivitiesCollapsed && <div className="space-y-2 border-t border-slate-200 p-2">{renderActivityCards(pastActivities)}</div>}
+            </div>}
+            {tab === 'all' && <div className="mb-1 text-xs font-semibold text-emerald-800">กิจกรรมวันนี้และกำหนดการถัดไป ({currentAndFutureActivities.length})</div>}
+            <div className="space-y-2">{renderActivityCards(currentAndFutureActivities)}</div>
+          </>}
         </div>
       </>}
     </section>
@@ -411,7 +426,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.22 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.23 • Asia/Bangkok</footer>
   </main>;
 }
 
