@@ -19,14 +19,13 @@ const categories = ['ทั่วไป', 'ประชุม', 'งานโร
 type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognition; webkitSpeechRecognition?: new () => SpeechRecognition };
 type SpeechRecognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: any) => void) | null; onerror: ((e: any) => void) | null; start: () => void; stop: () => void };
 
-function dueMeta(item: PlannerItem) {
+function dueMeta(item: PlannerItem, diff: number) {
   if (item.status === 'done') return null;
   if (item.priority === 'urgent') return { label: 'ด่วนมาก', cls: 'border-red-300 bg-red-100 text-red-800' };
   if (item.priority === 'important') return { label: 'สำคัญ', cls: 'border-rose-300 bg-rose-50 text-rose-800' };
-  const diff = Math.round((Date.parse(item.date + 'T00:00:00Z') - Date.parse(today() + 'T00:00:00Z')) / 86400000);
   if (diff < 0) return { label: 'เลยกำหนด ' + Math.abs(diff) + ' วัน', cls: 'border-red-300 bg-red-100 text-red-800' };
   if (diff === 0) return { label: 'วันนี้', cls: 'border-orange-300 bg-orange-100 text-orange-800' };
-  if (diff === 1) return { label: 'พรุ่งนี้', cls: 'border-amber-300 bg-amber-100 text-amber-900' };
+  if (diff === 1) return { label: 'พรุ่งนี้', cls: 'border-amber-300 bg-amber-100 text-amber-900', tomorrow: true };
   if (diff <= 3) return { label: 'อีก ' + diff + ' วัน', cls: 'border-yellow-300 bg-yellow-100 text-yellow-900' };
   if (diff <= 7) return { label: 'อีก ' + diff + ' วัน', cls: 'border-sky-300 bg-sky-100 text-sky-800' };
   return { label: 'อีก ' + diff + ' วัน', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' };
@@ -155,18 +154,21 @@ export default function App() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [items, notificationEnabled]);
 
+  const activityToday = today();
   const activeItems = items;
   const pending = activeItems.filter(x => x.status === 'pending');
   const done = activeItems.filter(x => x.status === 'done');
   const filtered = useMemo(() => activeItems.filter(x => (x.title + ' ' + x.note + ' ' + x.location + ' ' + x.category).toLowerCase().includes(search.toLowerCase())), [items, search]);
   const statusFiltered = statusFilter === 'all' ? filtered : filtered.filter(x => x.status === statusFilter);
-  const baseShown = tab === 'today' ? statusFiltered.filter(x => x.date === today()) : statusFiltered;
+  const baseShown = tab === 'today' ? statusFiltered.filter(x => x.date === activityToday) : statusFiltered;
   const shown = baseShown;
   const sortedShown = [...shown].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-  const pastActivities = tab === 'all' ? sortedShown.filter(x => x.date < today()) : [];
-  const currentAndFutureActivities = tab === 'all' ? sortedShown.filter(x => x.date >= today()) : sortedShown;
+  const pastActivities = tab === 'all' ? sortedShown.filter(x => x.date < activityToday) : [];
+  const currentAndFutureActivities = tab === 'all' ? sortedShown.filter(x => x.date >= activityToday) : sortedShown;
   const renderActivityCards = (list: PlannerItem[]) => list.map(x => {
-    const due = dueMeta(x);
+    const diff = (Date.parse(x.date + 'T00:00:00Z') - Date.parse(activityToday + 'T00:00:00Z')) / 86400000;
+    const due = dueMeta(x, diff);
+    const highlightTomorrow = tab === 'all' && x.status !== 'done' && diff === 1;
     return <article key={x.id} className={'planner-activity flex items-center gap-1.5 rounded-xl border bg-white px-1.5 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
       <button type="button" aria-label={x.status === 'done' ? 'เปิดกิจกรรมอีกครั้ง' : 'ทำเครื่องหมายว่าเสร็จ'} onClick={() => void toggle(x)} className="grid min-h-11 w-9 shrink-0 place-items-center rounded-lg">
         <span className={'grid h-5 w-5 place-items-center rounded-full border ' + (x.status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent')}><Check size={13} /></span>
@@ -175,7 +177,8 @@ export default function App() {
         <span className="flex min-w-0 items-center gap-1.5 leading-4">
           <span className={'min-w-0 flex-1 truncate text-[13px] font-semibold ' + (x.status === 'done' ? 'text-slate-400 line-through' : '')}>{x.title}</span>
           {x.category && <span className="hidden max-w-20 shrink-0 truncate rounded bg-emerald-50 px-1 text-[10px] text-emerald-800 sm:inline">{x.category}</span>}
-          {due && <span className={'max-w-16 shrink-0 truncate rounded border px-1 text-[10px] leading-[14px] sm:max-w-24 ' + due.cls}>{due.label}</span>}
+          {highlightTomorrow && <span className="planner-tomorrow-badge shrink-0 rounded border px-1 text-[10px] font-semibold leading-[14px]">พรุ่งนี้</span>}
+          {due && (!highlightTomorrow || !due.tomorrow) && <span className={'max-w-16 shrink-0 truncate rounded border px-1 text-[10px] leading-[14px] sm:max-w-24 ' + due.cls}>{due.label}</span>}
         </span>
         <ActivityMeta item={x} showDate />
       </button>

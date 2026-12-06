@@ -212,3 +212,13 @@ nav.fixed { border-top: 1px solid #dfc66f; box-shadow: 0 -8px 26px rgba(16,56,31
 .cal-agenda-dayoff { background:#e9efeb; color:#465d51; }
 .cal-agenda-header .cal-add { align-self:center; }
 @media(min-width:1050px) { .cal-agenda-header { padding:12px 11px 11px 14px; } }
+
+/* Cue only the label, not the whole activity card. Keep it readable throughout. */
+.planner-tomorrow-badge { background:#fff0cc; border-color:#c5802c; color:#6b330d; }
+@media (prefers-reduced-motion: no-preference) {
+  .planner-tomorrow-badge { animation: planner-tomorrow-glow 1.35s ease-in-out 3; }
+}
+@keyframes planner-tomorrow-glow {
+  0%, 100% { background:#fff0cc; box-shadow:0 0 0 0 transparent; }
+  50% { background:#ffd599; box-shadow:0 0 0 2px #ea8f4c60; }
+}
