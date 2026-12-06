@@ -16,6 +16,7 @@ const blank = (): Omit<PlannerItem, 'id'> => ({
   createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), synced: false
 });
 const categories = ['ทั่วไป', 'ประชุม', 'งานโรงเรียน', 'กำหนดส่ง', 'ส่วนตัว', 'เดินทาง'];
+const priorityLabels: Record<PlannerPriority, string> = { normal: 'ปกติ', important: 'สำคัญ', urgent: 'ด่วนมาก' };
 type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognition; webkitSpeechRecognition?: new () => SpeechRecognition };
 type SpeechRecognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: any) => void) | null; onerror: ((e: any) => void) | null; start: () => void; stop: () => void };
 
@@ -191,7 +192,7 @@ export default function App() {
 
 
   const save = async () => {
-    if (!draft.title.trim()) { setNotice('Please enter an activity title.'); setNoticeType('info'); return; }
+    if (!draft.title.trim()) { setNotice('กรุณาระบุชื่อกิจกรรม'); setNoticeType('info'); return; }
     setBusy(true); const now = new Date().toISOString();
     const value = { ...draft, syncId: draft.syncId || newId(), title: draft.title.trim(), updatedAt: now, synced: false };
     if (editing) await db.items.update(editing, value); else await db.items.add({ ...value, createdAt: now });
@@ -205,10 +206,10 @@ export default function App() {
     const updated = await db.items.where('syncId').equals(x.syncId).first(); if (updated && !updated.deletedAt) setDetail(updated);
   };
   const remove = async (x: PlannerItem) => {
-    if (!confirm('Delete this activity from all devices after syncing with Google Sheets?')) return;
+    if (!confirm('ต้องการลบกิจกรรมนี้หรือไม่? กิจกรรมจะถูกลบจากทุกอุปกรณ์หลังซิงค์กับ Google Sheets')) return;
     const now = new Date().toISOString(); await db.items.update(x.id!, { deletedAt: now, updatedAt: now, synced: false });
     await load(); setModal(false); setDetail(null);
-    if (navigator.onLine) await syncPending(true); else { setNotice('Delete queued. It will sync when this device is online.'); setNoticeType('info'); }
+    if (navigator.onLine) await syncPending(true); else { setNotice('บันทึกการลบไว้แล้ว ระบบจะซิงค์เมื่ออุปกรณ์นี้กลับมาออนไลน์'); setNoticeType('info'); }
   };
   const attach = (f?: File) => { if (!f) return; setDraft(d => ({ ...d, attachment: f })); setPreview(URL.createObjectURL(f)); };
   const voice = () => {
@@ -386,7 +387,30 @@ export default function App() {
       </div>
     </nav>
 
-    {detail && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"><div className="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{detail.title}</h2><button className="iconbtn" onClick={() => setDetail(null)}><X /></button></div><div className="space-y-3 text-sm"><div className="flex flex-wrap gap-2"><span className="rounded-full bg-emerald-100 px-3 py-1">{detail.category}</span><span className="rounded-full bg-slate-100 px-3 py-1">{detail.status === "done" ? "Completed" : "Pending"}</span><span className="rounded-full bg-amber-100 px-3 py-1">{detail.priority}</span></div><p><b>Date:</b> {fmt(detail.date)}</p><p><b>Time:</b> {detail.time || "Not specified"} {detail.endTime ? "- " + detail.endTime : ""}</p><p><b>Location:</b> {detail.location || "Not specified"}</p><div className="rounded-xl bg-slate-50 p-3"><b>Details</b><p className="mt-1 whitespace-pre-wrap">{detail.note || "No additional details"}</p></div></div><div className="mt-5 grid grid-cols-2 gap-2"><button className="primary" onClick={() => openEdit(detail)}>Edit</button><button className="secondary" onClick={() => void toggle(detail)}>{detail.status === "done" ? "Reopen" : "Mark complete"}</button><button className="col-span-2 rounded-xl border border-red-200 px-4 py-3 font-semibold text-red-700" onClick={() => void remove(detail)}><Trash2 className="mr-2 inline" size={16}/>Delete activity</button></div></div></div>}
+    {detail && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="activity-detail-title" className="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+        <div className="mb-4 flex items-start justify-between gap-2">
+          <div className="min-w-0"><p className="text-xs font-semibold text-emerald-700">รายละเอียดกิจกรรม</p><h2 id="activity-detail-title" className="break-words text-lg font-bold">{detail.title}</h2></div>
+          <button type="button" className="iconbtn shrink-0" aria-label="ปิดรายละเอียดกิจกรรม" onClick={() => setDetail(null)}><X aria-hidden="true" /></button>
+        </div>
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-full bg-emerald-100 px-3 py-1">{detail.category || 'ไม่ได้ระบุหมวดหมู่'}</span>
+            <span className="rounded-full bg-slate-100 px-3 py-1">{detail.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span>
+            <span className="rounded-full bg-amber-100 px-3 py-1">ความสำคัญ: {priorityLabels[detail.priority || 'normal'] || priorityLabels.normal}</span>
+          </div>
+          <p><b>วันที่:</b> {fmt(detail.date)}</p>
+          <p><b>เวลา:</b> {detail.time ? detail.time + (detail.endTime ? '–' + detail.endTime : '') + ' น.' : detail.endTime ? 'ถึง ' + detail.endTime + ' น.' : 'ไม่ได้ระบุเวลา'}</p>
+          <p><b>สถานที่:</b> {detail.location || 'ไม่ได้ระบุสถานที่'}</p>
+          <div className="rounded-xl bg-slate-50 p-3"><b>รายละเอียดเพิ่มเติม</b><p className="mt-1 whitespace-pre-wrap break-words">{detail.note || 'ไม่มีรายละเอียดเพิ่มเติม'}</p></div>
+        </div>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <button type="button" className="primary" onClick={() => openEdit(detail)}>แก้ไข</button>
+          <button type="button" className="secondary" onClick={() => void toggle(detail)}>{detail.status === 'done' ? 'เปิดงานอีกครั้ง' : 'ทำเครื่องหมายว่าเสร็จ'}</button>
+          <button type="button" className="col-span-2 rounded-xl border border-red-200 px-4 py-3 font-semibold text-red-700" onClick={() => void remove(detail)}><Trash2 className="mr-2 inline" size={16} aria-hidden="true" />ลบกิจกรรม</button>
+        </div>
+      </section>
+    </div>}
     {modal && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
       <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border-t-2 border-amber-300 bg-white p-5 sm:rounded-3xl">
         <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{editing ? 'แก้ไขกิจกรรม' : 'เพิ่มกิจกรรมใหม่'}</h2><button className="iconbtn" onClick={() => setModal(false)}><X /></button></div>
