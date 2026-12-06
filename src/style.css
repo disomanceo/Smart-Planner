@@ -32,9 +32,9 @@ main > header:after {
   background: linear-gradient(175deg,transparent 0 42%,#e4c45e 43% 56%,transparent 57%);
   opacity: .9;
 }
-main > header .relative.mx-auto { max-width: 1440px; padding-top: 22px; padding-bottom: 22px; }
+main > header .relative.mx-auto { max-width: 1440px; padding-top: 7px; padding-bottom: 8px; }
 .brand-mark {
-  width: 64px; height: 64px; flex: 0 0 64px; overflow: hidden;
+  width: 44px; height: 44px; flex: 0 0 44px; overflow: hidden;
   display: grid; place-items: center; border-radius: 50%;
   border: 2px solid #f4d36d; background: rgba(255,255,255,.12);
   box-shadow: 0 4px 16px rgba(0,0,0,.2);
@@ -55,7 +55,7 @@ main > header .relative.mx-auto { max-width: 1440px; padding-top: 22px; padding-
   z-index:1; display:grid; place-items:center; width:180px; height:120px;
   font-size:82px; filter:drop-shadow(0 8px 8px rgba(20,70,36,.18));
 }
-.planner-content { padding-top: 26px; padding-bottom: 120px; }
+.planner-content { padding-top: 8px; padding-bottom: 120px; }
 .planner-content > .grid.grid-cols-3 { gap: 16px; }
 .planner-content > .grid.grid-cols-3 > div {
   padding: 18px 20px; border-radius: 20px; border:1px solid #e9dfbd;
@@ -88,7 +88,7 @@ nav.fixed { border-top: 1px solid #dfc66f; box-shadow: 0 -8px 26px rgba(16,56,31
   .planner-content > .grid.grid-cols-3 { max-width:100%; }
 }
 @media (max-width: 640px) {
-  .brand-mark { width:50px; height:50px; flex-basis:50px; }
+  .brand-mark { width:38px; height:38px; flex-basis:38px; }
   .welcome-panel { min-height:128px; padding:18px; border-radius:18px; }
   .welcome-art { width:86px; height:76px; font-size:54px; }
   .planner-content { padding-left:14px; padding-right:14px; }
