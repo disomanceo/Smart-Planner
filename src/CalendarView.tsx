@@ -62,6 +62,7 @@ export default function CalendarView({ items, today, selectedDate, mode, holiday
   const holidays = new Set(holidayDates);
   const weekendSelected = [0, 6].includes(moment(selectedDate).getUTCDay());
   const customHoliday = holidays.has(selectedDate);
+  const addButton = <button className="cal-add" type="button" aria-label={'เพิ่มกิจกรรมวันที่ ' + fullDayLabel.format(moment(selectedDate))} onClick={() => onAdd(selectedDate)}><Plus size={16} aria-hidden="true" />เพิ่มกิจกรรม</button>;
 
   function moveMonth(amount: number) {
     const next = dateKey(at(year, monthNumber - 1 + amount, 1));
@@ -130,8 +131,13 @@ export default function CalendarView({ items, today, selectedDate, mode, holiday
             {group.map(item => <CalendarRow key={item.syncId} item={item} onClick={() => { onSelectDate(key); onOpen(item); }} />)}
           </section>)}
         </div>}
+        {!weekendSelected && <div className="cal-date-tools">
+          <button className="cal-holiday" type="button" aria-pressed={customHoliday}
+            aria-label={(customHoliday ? 'ยกเลิกวันหยุดวันที่ ' : 'กำหนดเป็นวันหยุดวันที่ ') + fullDayLabel.format(moment(selectedDate))}
+            onClick={() => onToggleHoliday(selectedDate)}>{customHoliday ? 'ยกเลิกวันหยุด' : 'กำหนดเป็นวันหยุด'}</button>
+        </div>}
       </section>
-      <section className="cal-panel cal-agenda" data-proximity={agendaProximity} aria-labelledby="calendar-agenda">
+      {dayItems.length > 0 ? <section className="cal-panel cal-agenda" data-proximity={agendaProximity} aria-labelledby="calendar-agenda">
         <div className="cal-agenda-header">
           <div className="cal-agenda-main" aria-live="polite">
             <p className="cal-kicker"><CalendarDays size={14} aria-hidden="true" />กำหนดการของวันที่เลือก</p><h3 id="calendar-agenda">{dayLabel.format(moment(selectedDate))}</h3>
@@ -141,16 +147,11 @@ export default function CalendarView({ items, today, selectedDate, mode, holiday
               {(weekendSelected || customHoliday) && <span className="cal-agenda-dayoff">วันหยุด</span>}
             </div>
           </div>
-          <button className="cal-add" type="button" onClick={() => onAdd(selectedDate)}><Plus size={16} aria-hidden="true" />เพิ่มกิจกรรม</button>
+          {addButton}
         </div>
-        {dayItems.length === 0 ? <p className="cal-empty"><CalendarDays size={18} aria-hidden="true" />ยังไม่มีกิจกรรมในวันที่เลือก</p> :
-          <div className="cal-events">{dayItems.map(item => <CalendarRow key={item.syncId} item={item} onClick={() => onOpen(item)} />)}</div>}
-        <div className="cal-agenda-footer">
-          <span>{dayItems.length ? 'แตะรายการเพื่อเปิดรายละเอียด' : ''}</span>
-          {weekendSelected ? <small>เสาร์–อาทิตย์เป็นวันหยุดอัตโนมัติ</small> :
-            <button className="cal-holiday" type="button" aria-pressed={customHoliday} onClick={() => onToggleHoliday(selectedDate)}>{customHoliday ? 'ยกเลิกวันหยุด' : 'กำหนดเป็นวันหยุด'}</button>}
-        </div>
-      </section>
+        <div className="cal-events">{dayItems.map(item => <CalendarRow key={item.syncId} item={item} onClick={() => onOpen(item)} />)}</div>
+        <p className="cal-agenda-footer">แตะรายการเพื่อเปิดรายละเอียด</p>
+      </section> : <div className="cal-agenda-action">{addButton}</div>}
     </div>
   </section>;
 }
