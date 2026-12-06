@@ -27,6 +27,8 @@ PWA วางแผนและติดตามกิจกรรมภาษ�
 - เพิ่มเลขเวอร์ชันทุกครั้งก่อนเผยแพร่ (`npm version <เลขเวอร์ชัน> --no-git-tag-version` จะอัปเดต `package.json` และ `package-lock.json`)
 - ปรับ `VERSION` ให้ตรงกัน และบันทึกการเปลี่ยนแปลงใน `CHANGELOG.md` หัวและท้ายแอปอ่านเลขจาก `package.json` อัตโนมัติ
 
+- หลังทดสอบเสร็จ ให้ติด Git tag ตามเลขรุ่น เช่น `v0.2.0` และ push tag พร้อมสาขา เพื่อระบุซอร์สของแต่ละรุ่น หากต้องย้อนเว็บให้เลือก Production deployment ของ commit จาก tag รุ่นที่ต้องการใน Cloudflare Pages โดยไม่แก้ข้อมูลกิจกรรม
+
 ## Cloudflare Pages
 - GitHub: `disomanceo/Smart-Planner`
 - Production branch: `master`

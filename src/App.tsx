@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw, Bell, BellRing } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw, Bell, BellRing } from 'lucide-react';
 import { db, type PlannerItem, type PlannerPriority } from './db';
 import { version as appVersion } from '../package.json';
+import CalendarView, { type CalendarMode } from './CalendarView';
 
 const DEFAULT_SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
 const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_-GnSM3pxt7NDS_7DClGQ185tSzWmXf1Vjnf-XC0p1nsivQ2NrGcgUYOefydiguHRyQ/exec';
@@ -41,9 +42,8 @@ export default function App() {
   const [pastActivitiesCollapsed, setPastActivitiesCollapsed] = useState(true);
   const [draft, setDraft] = useState(blank());
   const [editing, setEditing] = useState<number | null>(null);
-  const [month, setMonth] = useState(today().slice(0, 7));
-  const [selectedDate, setSelectedDate] = useState(today());
-  const [dayPopup, setDayPopup] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>('month');
   const [holidayDates, setHolidayDates] = useState<string[]>(() => {
     try { const saved = JSON.parse(localStorage.getItem('sp-holiday-dates') || '[]'); return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)) : []; }
     catch { return []; }
@@ -59,8 +59,6 @@ export default function App() {
   const [unsyncedCount, setUnsyncedCount] = useState(0);
   const syncLock = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const touchStartX = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [notificationEnabled, setNotificationEnabled] = useState(() => localStorage.getItem('sp-notifications-enabled') === 'true');
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => 'Notification' in window ? Notification.permission : 'unsupported');
@@ -162,7 +160,6 @@ export default function App() {
   const done = activeItems.filter(x => x.status === 'done');
   const filtered = useMemo(() => activeItems.filter(x => (x.title + ' ' + x.note + ' ' + x.location + ' ' + x.category).toLowerCase().includes(search.toLowerCase())), [items, search]);
   const statusFiltered = statusFilter === 'all' ? filtered : filtered.filter(x => x.status === statusFilter);
-  const monthItems = useMemo(() => items.filter(x => x.date.startsWith(month + '-')).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)), [items, month]);
   const baseShown = tab === 'today' ? statusFiltered.filter(x => x.date === today()) : statusFiltered;
   const shown = baseShown;
   const sortedShown = [...shown].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
@@ -185,8 +182,8 @@ export default function App() {
       <span title={x.synced ? 'ซิงค์แล้ว' : 'รอซิงค์'} className={'shrink-0 pr-1 ' + (x.synced ? 'text-emerald-600' : 'text-amber-500')}>{x.synced ? <Cloud size={14} /> : <CloudOff size={14} />}</span>
     </article>;
   });
-  const openNew = (date = today()) => { setDayPopup(false); setEditing(null); setDraft({ ...blank(), date }); setPreview(null); setDetail(null); setModal(true); };
-  const openDetail = (x: PlannerItem) => { setDayPopup(false); setDetail(x); };
+  const openNew = (date = today()) => { setEditing(null); setDraft({ ...blank(), date }); setPreview(null); setDetail(null); setModal(true); };
+  const openDetail = (x: PlannerItem) => setDetail(x);
   const openEdit = (x: PlannerItem) => { setDetail(null); setEditing(x.id!); setDraft({ ...x }); setPreview(x.attachment ? URL.createObjectURL(x.attachment) : null); setModal(true); };
 
 
@@ -275,17 +272,6 @@ export default function App() {
     } catch { /* local disable still takes effect */ }
     localStorage.setItem('sp-notifications-enabled', 'false'); localStorage.setItem('sp-push-enabled', 'false'); setNotificationEnabled(false); setPushRegistered(false); setNotice('ปิดการแจ้งเตือนบนอุปกรณ์นี้แล้ว'); setNoticeType('info');
   };
-  const changeMonth = (offset: number) => setMonth(current => { const [year, monthNumber] = current.split('-').map(Number); const date = new Date(year, monthNumber - 1 + offset, 1); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0'); });
-  const onCalendarTouchStart = (event: React.TouchEvent<HTMLDivElement>) => { touchStartX.current = event.touches[0].clientX; touchStartY.current = event.touches[0].clientY; };
-  const onCalendarTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => { if (touchStartX.current === null || touchStartY.current === null) return; const dx = event.changedTouches[0].clientX - touchStartX.current; const dy = event.changedTouches[0].clientY - touchStartY.current; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.25) changeMonth(dx < 0 ? 1 : -1); touchStartX.current = null; touchStartY.current = null; };
-
-  const monthDays = () => {
-    const [y, m] = month.split('-').map(Number);
-    const first = new Date(y, m - 1, 1).getDay();
-    const count = new Date(y, m, 0).getDate();
-    return [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
-  };
-
   return <main data-app-version={appVersion} className="min-h-screen bg-[#f6f8f0] pb-24 text-emerald-950">
     <header className="relative overflow-hidden text-white">
       <svg aria-hidden="true" className="planner-hero-art" viewBox="0 0 680 160" fill="none" preserveAspectRatio="xMaxYMid slice">
@@ -312,11 +298,11 @@ export default function App() {
     </header>
 
     <section className="planner-content mx-auto max-w-[1440px] space-y-3 px-5">
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      {tab !== 'calendar' && <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <Stat icon={<ListTodo />} label="ทั้งหมด" value={items.length} onClick={() => { setTab("all"); setStatusFilter("all"); }} />
         <Stat icon={<Clock3 />} label="รอดำเนินการ" value={pending.length} onClick={() => { setTab("all"); setStatusFilter("pending"); }} />
         <Stat icon={<CheckCircle2 />} label="เสร็จแล้ว" value={done.length} onClick={() => { setTab("all"); setStatusFilter("done"); }} />
-      </div>
+      </div>}
 
       {notice && <div className={'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ' + (noticeType === 'success' ? 'border-emerald-300 bg-emerald-100 text-emerald-900' : noticeType === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
         <span className="flex items-center gap-2">{noticeType === 'success' ? <CheckCircle2 size={18} className="shrink-0" /> : noticeType === 'error' ? <AlertTriangle size={18} className="shrink-0" /> : <RefreshCw size={16} className="shrink-0" />}{notice}</span>
@@ -360,20 +346,11 @@ export default function App() {
           <p className="mt-1 text-slate-600">ซิงค์ล่าสุด: {localStorage.getItem('sp-last-sync') ? new Date(localStorage.getItem('sp-last-sync')!).toLocaleString('th-TH') : 'ยังไม่มีประวัติ'}</p>
           <p className="mt-3 text-xs text-emerald-800">เชื่อมต่อ Apps Script v0.0.12 แล้ว สามารถเปลี่ยน Spreadsheet ID ได้ ระบบจะส่งกิจกรรมไปยังชีตที่กำหนดโดยไม่ลบข้อมูลเดิม</p>
         </div>
-      </div> : tab === 'calendar' ? <div className="rounded-2xl border border-amber-200/70 bg-white p-5 shadow-sm touch-pan-y" onTouchStart={onCalendarTouchStart} onTouchEnd={onCalendarTouchEnd}>
-        <div className="mb-4 flex items-center justify-between">
-          <button className="iconbtn" aria-label="เดือนก่อนหน้า" onClick={() => changeMonth(-1)}><ChevronLeft /></button>
-          <div className="text-center"><h2 className="font-semibold">{new Date(month + '-01').toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</h2><p className="mt-0.5 text-[10px] text-slate-400 sm:hidden">ปัดซ้าย–ขวาเพื่อเปลี่ยนเดือน</p></div>
-          <button className="iconbtn" aria-label="เดือนถัดไป" onClick={() => changeMonth(1)}><ChevronRight /></button>
-        </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400">{['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => <div key={d} className="py-2">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-1">{monthDays().map((day, i) => { const key = day ? month + '-' + String(day).padStart(2, '0') : ''; const count = items.filter(x => x.date === key).length; const isWeekend = !!key && [0, 6].includes(new Date(key + 'T00:00:00').getDay()); const isHoliday = isWeekend || (!!key && holidayDates.includes(key)); const isToday = !!key && key === today(); const indicatorTone = count >= 3 ? 'bg-red-500' : 'bg-orange-400'; return <div key={i} className="min-w-0">{day && <button onClick={() => { setSelectedDate(key); setDayPopup(true); }} aria-label={(isToday ? 'วันนี้ ' : '') + 'ดูวันที่ ' + day + ' มี ' + count + ' กิจกรรม'} className={'relative min-h-16 w-full rounded-lg px-1 pb-2 pt-2 text-sm transition ' + (isHoliday ? 'bg-slate-200 font-semibold text-slate-600' : key === selectedDate ? 'bg-emerald-800 font-semibold text-white ring-2 ring-amber-400' : count ? 'bg-amber-50 font-semibold text-emerald-900' : 'hover:bg-emerald-50') + (isToday ? ' ring-2 ring-amber-500 shadow-md' : '')}>{day}{isToday && <span className={'block text-[9px] font-extrabold ' + (isHoliday ? 'text-amber-700' : key === selectedDate ? 'text-amber-200' : 'text-amber-700')}>วันนี้</span>}{isHoliday && <span className="block text-[9px] font-semibold">วันหยุด</span>}{count > 0 && <span className={'block text-[10px] ' + (isHoliday ? 'text-slate-500' : key === selectedDate ? 'text-emerald-100' : 'text-slate-600')}>{count} งาน</span>}{count > 0 && <span className={'absolute bottom-1 left-1/2 h-1 w-5 -translate-x-1/2 rounded-full animate-pulse ' + indicatorTone} />}</button>}</div>; })}</div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"><span className="flex items-center gap-2"><span className="h-3 w-5 rounded-full bg-orange-400" /> 1–2 งาน</span><span className="flex items-center gap-2"><span className="h-3 w-5 rounded-full bg-red-500" /> 3 งานขึ้นไป</span><span className="flex items-center gap-2"><span className="h-4 w-4 rounded bg-slate-200" /> วันหยุด / เสาร์–อาทิตย์</span></div>
-        <div className="mt-4 border-t border-slate-100 pt-3">
-          <h3 className="mb-2 text-sm font-bold text-slate-700">กิจกรรมทั้งหมดในเดือนนี้</h3>
-          {monthItems.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในเดือนนี้</p> : <div className="space-y-1.5">{monthItems.map(x => <CalendarActivityRow key={x.id} item={x} showDate onClick={() => { setSelectedDate(x.date); openDetail(x); }} />)}</div>}
-        </div>
-      </div> : <>
+      </div> : tab === 'calendar' ? <CalendarView
+        items={items} today={today()} selectedDate={selectedDate} mode={calendarMode} holidayDates={holidayDates}
+        onSelectDate={setSelectedDate} onChangeMode={setCalendarMode} onToggleHoliday={toggleHoliday}
+        onAdd={openNew} onOpen={openDetail}
+      /> : <>
         <div className="planner-search" role="search">
           <Search className="planner-search-icon" size={19} aria-hidden="true" />
           <input aria-label="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด…" value={search} onChange={e => setSearch(e.target.value)} />
@@ -406,14 +383,6 @@ export default function App() {
       </div>
     </nav>
 
-    {dayPopup && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-950/55 p-0 sm:items-center sm:p-4" onClick={() => setDayPopup(false)}>
-      <section role="dialog" aria-modal="true" aria-label={'กิจกรรมวันที่ ' + fmt(selectedDate)} className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t-2 border-amber-300 bg-white p-5 shadow-2xl sm:rounded-3xl" onClick={e => e.stopPropagation()}>
-        <div className="mb-4 flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-emerald-700">รายละเอียดประจำวัน</p><h2 className="mt-1 text-lg font-bold text-emerald-950">{fmt(selectedDate)}</h2><p className="mt-0.5 text-xs text-slate-500">{items.filter(x => x.date === selectedDate).length} กิจกรรม</p></div><button className="iconbtn" aria-label="ปิด" onClick={() => setDayPopup(false)}><X /></button></div>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3"><div><p className="text-sm font-semibold text-slate-800">สถานะวันหยุด</p><p className="text-xs text-slate-500">{[0, 6].includes(new Date(selectedDate + 'T00:00:00').getDay()) ? 'วันเสาร์–อาทิตย์เป็นวันหยุดอัตโนมัติ' : holidayDates.includes(selectedDate) ? 'กำหนดเป็นวันหยุดแล้ว' : 'วันทำการปกติ'}</p></div><button disabled={[0, 6].includes(new Date(selectedDate + 'T00:00:00').getDay())} onClick={() => toggleHoliday(selectedDate)} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + ([0, 6].includes(new Date(selectedDate + 'T00:00:00').getDay()) ? 'cursor-not-allowed bg-slate-200 text-slate-500' : holidayDates.includes(selectedDate) ? 'border border-slate-300 bg-white text-slate-700' : 'bg-slate-700 text-white')}>{[0, 6].includes(new Date(selectedDate + 'T00:00:00').getDay()) ? 'วันหยุดอัตโนมัติ' : holidayDates.includes(selectedDate) ? 'ยกเลิกวันหยุด' : 'กำหนดเป็นวันหยุด'}</button></div>
-        <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold text-emerald-900">รายการกิจกรรม</h3><button className="rounded-lg bg-emerald-800 px-3 py-2 text-xs font-semibold text-white" onClick={() => openNew(selectedDate)}><Plus size={14} className="mr-1 inline" />เพิ่มกิจกรรม</button></div>
-        {items.filter(x => x.date === selectedDate).length === 0 ? <p className="rounded-xl bg-slate-50 px-3 py-6 text-center text-sm text-slate-500">วันนี้ยังไม่มีกิจกรรม</p> : <div className="space-y-1.5">{items.filter(x => x.date === selectedDate).sort((a, b) => a.time.localeCompare(b.time)).map(x => <CalendarActivityRow key={x.id} item={x} onClick={() => openDetail(x)} />)}</div>}
-      </section>
-    </div>}
     {detail && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"><div className="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{detail.title}</h2><button className="iconbtn" onClick={() => setDetail(null)}><X /></button></div><div className="space-y-3 text-sm"><div className="flex flex-wrap gap-2"><span className="rounded-full bg-emerald-100 px-3 py-1">{detail.category}</span><span className="rounded-full bg-slate-100 px-3 py-1">{detail.status === "done" ? "Completed" : "Pending"}</span><span className="rounded-full bg-amber-100 px-3 py-1">{detail.priority}</span></div><p><b>Date:</b> {fmt(detail.date)}</p><p><b>Time:</b> {detail.time || "Not specified"} {detail.endTime ? "- " + detail.endTime : ""}</p><p><b>Location:</b> {detail.location || "Not specified"}</p><div className="rounded-xl bg-slate-50 p-3"><b>Details</b><p className="mt-1 whitespace-pre-wrap">{detail.note || "No additional details"}</p></div></div><div className="mt-5 grid grid-cols-2 gap-2"><button className="primary" onClick={() => openEdit(detail)}>Edit</button><button className="secondary" onClick={() => void toggle(detail)}>{detail.status === "done" ? "Reopen" : "Mark complete"}</button><button className="col-span-2 rounded-xl border border-red-200 px-4 py-3 font-semibold text-red-700" onClick={() => void remove(detail)}><Trash2 className="mr-2 inline" size={16}/>Delete activity</button></div></div></div>}
     {modal && <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
       <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border-t-2 border-amber-300 bg-white p-5 sm:rounded-3xl">
@@ -446,16 +415,6 @@ function ActivityMeta({ item, showDate = false }: { item: PlannerItem; showDate?
     <span className="inline-flex shrink-0 items-center gap-0.5"><Clock3 size={11} aria-hidden="true" />{item.time ? item.time + (item.endTime ? '–' + item.endTime : '') : 'ทั้งวัน'}</span>
     {item.location && <span className="flex min-w-0 items-center gap-0.5 text-red-700"><MapPin size={11} className="shrink-0" aria-hidden="true" /><span className="truncate">{item.location}</span></span>}
   </span>;
-}
-
-function CalendarActivityRow({ item, showDate = false, onClick }: { item: PlannerItem; showDate?: boolean; onClick: () => void }) {
-  return <button type="button" aria-label={item.title} onClick={onClick} className="planner-activity flex min-h-11 w-full min-w-0 flex-col justify-center gap-0.5 rounded-lg border border-emerald-100 bg-white px-2 py-1 text-left">
-    <span className="flex min-w-0 items-center gap-1.5 leading-4">
-      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-emerald-950">{item.title}</span>
-      <span className={'shrink-0 rounded-full px-1.5 text-[10px] font-semibold leading-[14px] ' + (item.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{item.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span>
-    </span>
-    <ActivityMeta item={item} showDate={showDate} />
-  </button>;
 }
 
 function Stat({ icon, label, value, onClick }: { icon: React.ReactNode; label: string; value: number; onClick: () => void }) {
