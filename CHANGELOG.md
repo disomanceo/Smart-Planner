@@ -1,3 +1,8 @@
+## v0.1.0 - 2026-12-06
+- ปรับธีมเขียว–ทองด้วยลายกราฟิกและพื้นหลังไล่สี โดยคงหัวแอปและรายการสองบรรทัดแบบกระชับ
+- ทำกรอบค้นหาให้ชัด มีปุ่มล้างคำค้นหา และตัดหัวข้อ All activities ที่ซ้ำออก
+- ใช้เวอร์ชันจาก package.json ทั้งหัวและท้ายแอป
+
 ## v0.0.22 - 2026-11-29
 - Add Cloudflare Push Worker with VAPID Web Push delivery and one-minute scheduled checks against the shared Google Sheets activity list.
 - Add per-device push subscription registration, unsubscribe, server-side test notification, and Service Worker push display/click handling.

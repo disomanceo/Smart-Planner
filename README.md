@@ -23,6 +23,10 @@ PWA วางแผนและติดตามกิจกรรมภาษ�
 ## Run locally
 `npm install` then `npm run dev`; production check `npm run build`.
 
+## ออกเวอร์ชันใหม่
+- เพิ่มเลขเวอร์ชันทุกครั้งก่อนเผยแพร่ (`npm version <เลขเวอร์ชัน> --no-git-tag-version` จะอัปเดต `package.json` และ `package-lock.json`)
+- ปรับ `VERSION` ให้ตรงกัน และบันทึกการเปลี่ยนแปลงใน `CHANGELOG.md` หัวและท้ายแอปอ่านเลขจาก `package.json` อัตโนมัติ
+
 ## Cloudflare Pages
 - GitHub: `disomanceo/Smart-Planner`
 - Production branch: `master`

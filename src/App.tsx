@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, ImagePlus, ListTodo, MapPin, Mic, Plus, Search, Settings, Sparkles, Trash2, X, AlertTriangle, RefreshCw, Bell, BellRing } from 'lucide-react';
 import { db, type PlannerItem, type PlannerPriority } from './db';
+import { version as appVersion } from '../package.json';
 
 const DEFAULT_SHEET_ID = '1PrS7tMG3GWudvhz-0_izDBU-nDRndO3RSTUVIZxa9As';
 const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_-GnSM3pxt7NDS_7DClGQ185tSzWmXf1Vjnf-XC0p1nsivQ2NrGcgUYOefydiguHRyQ/exec';
@@ -169,7 +170,7 @@ export default function App() {
   const currentAndFutureActivities = tab === 'all' ? sortedShown.filter(x => x.date >= today()) : sortedShown;
   const renderActivityCards = (list: PlannerItem[]) => list.map(x => {
     const due = dueMeta(x);
-    return <article key={x.id} className={'flex items-center gap-1.5 rounded-xl border bg-white px-1.5 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
+    return <article key={x.id} className={'planner-activity flex items-center gap-1.5 rounded-xl border bg-white px-1.5 shadow-sm ' + (x.priority === 'urgent' && x.status !== 'done' ? 'border-red-200' : 'border-amber-100/80')}>
       <button type="button" aria-label={x.status === 'done' ? 'เปิดกิจกรรมอีกครั้ง' : 'ทำเครื่องหมายว่าเสร็จ'} onClick={() => void toggle(x)} className="grid min-h-11 w-9 shrink-0 place-items-center rounded-lg">
         <span className={'grid h-5 w-5 place-items-center rounded-full border ' + (x.status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent')}><Check size={13} /></span>
       </button>
@@ -285,10 +286,12 @@ export default function App() {
     return [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
   };
 
-  return <main className="min-h-screen bg-[#f6f8f0] pb-24 text-emerald-950">
-    <header className="relative overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-700 text-white">
-      <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full border border-amber-300/20" />
-      <div className="pointer-events-none absolute -right-4 -top-8 h-48 w-48 rounded-full border border-amber-300/20" />
+  return <main data-app-version={appVersion} className="min-h-screen bg-[#f6f8f0] pb-24 text-emerald-950">
+    <header className="relative overflow-hidden text-white">
+      <svg aria-hidden="true" className="planner-hero-art" viewBox="0 0 680 160" fill="none" preserveAspectRatio="xMaxYMid slice">
+        <defs><pattern id="planner-diamond" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M16 2 30 16 16 30 2 16Z" stroke="#f4d38a" strokeOpacity=".19"/><circle cx="16" cy="16" r="1.2" fill="#f4d38a" fillOpacity=".5"/></pattern><linearGradient id="planner-art-fade"><stop stopColor="#fff" stopOpacity="0"/><stop offset="1" stopColor="#fff"/></linearGradient><mask id="planner-art-mask"><rect width="680" height="160" fill="url(#planner-art-fade)"/></mask></defs>
+        <g mask="url(#planner-art-mask)"><rect width="680" height="160" fill="url(#planner-diamond)"/><path d="M225 168C345 160 365 43 523 49c74 3 108 32 174-12M183 166C357 137 362 10 522 20c70 5 109 19 176-19M315 172c60-47 119-63 208-60 71 3 106-19 175-80" stroke="#f4d38a" strokeOpacity=".56"/></g>
+      </svg>
       <div className="relative mx-auto max-w-5xl px-3.5 sm:px-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -300,7 +303,7 @@ export default function App() {
               <p className="flex items-center justify-end gap-1 font-semibold text-emerald-50">{navigator.onLine ? <><span className="h-2 w-2 rounded-full bg-lime-300" /> ออนไลน์</> : <><span className="h-2 w-2 rounded-full bg-red-400" /> ออฟไลน์</>}</p>
               <p className="text-amber-200">{busy ? 'กำลังซิงค์…' : unsyncedCount ? 'รอซิงค์ ' + unsyncedCount : 'ซิงค์แล้ว'}</p>
             </div>
-            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v0.0.25</span>
+            <span className="rounded-full border border-amber-200/40 bg-amber-100/10 px-2 py-1 text-[10px] text-amber-100">v{appVersion}</span>
             <div className="hidden items-center gap-2 sm:flex"><div className="text-right"><p className="text-sm font-semibold">นายสุธน พุทธรัตน์</p><p className="text-xs text-emerald-100">ผู้อำนวยการโรงเรียน</p></div><img src="/ceo-planner-avatar.webp" alt="ผู้อำนวยการ" className="h-10 w-10 rounded-full border-2 border-amber-300 bg-white object-contain" /></div>
           </div>
         </div>
@@ -371,8 +374,12 @@ export default function App() {
           {monthItems.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">ไม่มีนัดหมายหรือกิจกรรมในเดือนนี้</p> : <div className="space-y-1.5">{monthItems.map(x => <CalendarActivityRow key={x.id} item={x} showDate onClick={() => { setSelectedDate(x.date); openDetail(x); }} />)}</div>}
         </div>
       </div> : <>
-        <div className="relative"><Search className="absolute left-3 top-3 text-slate-400" size={18} /><input className="field pl-10" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด..." value={search} onChange={e => setSearch(e.target.value)} /></div>
-        <div className="flex items-center justify-between"><h2 className="font-semibold">{statusFilter === "pending" ? "Pending activities" : statusFilter === "done" ? "Completed activities" : tab === "today" ? "Today activities" : "All activities"}</h2><button className="text-sm font-medium text-emerald-800" onClick={() => setTab(tab === 'today' ? 'all' : 'today')}>{tab === 'today' ? 'ดูทั้งหมด' : 'เฉพาะวันนี้'}</button></div>
+        <div className="planner-search" role="search">
+          <Search className="planner-search-icon" size={19} aria-hidden="true" />
+          <input aria-label="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด" placeholder="ค้นหาชื่อ งาน สถานที่ หรือรายละเอียด…" value={search} onChange={e => setSearch(e.target.value)} />
+          {search && <button type="button" aria-label="ล้างคำค้นหา" onClick={() => setSearch('')}><X size={16} aria-hidden="true" /></button>}
+        </div>
+        {(tab === 'today' || statusFilter !== 'all') && <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{statusFilter === 'pending' ? 'กิจกรรมรอดำเนินการ' : statusFilter === 'done' ? 'กิจกรรมที่เสร็จแล้ว' : 'กิจกรรมวันนี้'}</h2><button className="text-sm font-medium text-emerald-800" onClick={() => setTab(tab === 'today' ? 'all' : 'today')}>{tab === 'today' ? 'ดูทั้งหมด' : 'เฉพาะวันนี้'}</button></div>}
         <div className="space-y-3">
           {shown.length === 0 ? <div className="rounded-2xl border border-amber-100 bg-white py-12 text-center text-sm text-slate-400"><CalendarDays className="mx-auto mb-2" size={28} />ยังไม่มีกิจกรรมในรายการนี้</div> : <>
             {tab === 'all' && pastActivities.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80">
@@ -429,7 +436,7 @@ export default function App() {
         </div>
       </div>
     </div>}
-    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v0.0.25 • Asia/Bangkok</footer>
+    <footer className="pb-3 text-center text-[10px] text-emerald-800/50">Ceo Planner • v{appVersion} • Asia/Bangkok</footer>
   </main>;
 }
 
@@ -442,7 +449,7 @@ function ActivityMeta({ item, showDate = false }: { item: PlannerItem; showDate?
 }
 
 function CalendarActivityRow({ item, showDate = false, onClick }: { item: PlannerItem; showDate?: boolean; onClick: () => void }) {
-  return <button type="button" aria-label={item.title} onClick={onClick} className="flex min-h-11 w-full min-w-0 flex-col justify-center gap-0.5 rounded-lg border border-emerald-100 bg-white px-2 py-1 text-left">
+  return <button type="button" aria-label={item.title} onClick={onClick} className="planner-activity flex min-h-11 w-full min-w-0 flex-col justify-center gap-0.5 rounded-lg border border-emerald-100 bg-white px-2 py-1 text-left">
     <span className="flex min-w-0 items-center gap-1.5 leading-4">
       <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-emerald-950">{item.title}</span>
       <span className={'shrink-0 rounded-full px-1.5 text-[10px] font-semibold leading-[14px] ' + (item.status === 'done' ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-200 text-amber-900')}>{item.status === 'done' ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span>
@@ -457,7 +464,7 @@ function Stat({ icon, label, value, onClick }: { icon: React.ReactNode; label: s
     : label === 'เสร็จแล้ว'
       ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
       : 'border-sky-300 bg-sky-50 text-sky-800';
-  return <button type="button" onClick={onClick} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left shadow-sm transition hover:shadow-md active:scale-[.98] sm:gap-3 sm:px-3 ' + tone}><div className="shrink-0">{icon}</div><div className="min-w-0"><p className="text-lg font-bold leading-5 sm:text-xl">{value}</p><p className="truncate text-[10px] font-semibold sm:text-xs">{label}</p></div></button>;
+  return <button type="button" onClick={onClick} className={'planner-stat flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left shadow-sm transition hover:shadow-md active:scale-[.98] sm:gap-3 sm:px-3 ' + tone}><div className="planner-stat-icon shrink-0" aria-hidden="true">{icon}</div><div className="min-w-0"><p className="text-lg font-bold leading-5 sm:text-xl">{value}</p><p className="truncate text-[10px] font-semibold sm:text-xs">{label}</p></div></button>;
 }
 function Nav({ active, icon, label, onClick }: { active: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
   return <button onClick={onClick} className={'flex min-w-14 flex-col items-center gap-1 px-2 py-1 text-[10px] ' + (active ? 'text-emerald-800' : 'text-slate-400')}>{icon}{label}</button>;
