@@ -147,7 +147,6 @@ nav.fixed { border-top: 1px solid #dfc66f; box-shadow: 0 -8px 26px rgba(16,56,31
 .cal-legend i { width:9px; height:9px; border-radius:2px; }
 .cal-key-selected { background:#155c49; }
 .cal-key-today { border:1px solid #257c5c; }
-.cal-key-count { background:#f7e8bd; border:1px solid #d8b968; }
 .cal-key-holiday { background:#e1e9e2; border:1px solid #d2dfd5; }
 .cal-agenda-header { display:flex; align-items:flex-start; justify-content:space-between; gap:7px; margin-bottom:9px; }
 .cal-kicker, .cal-agenda-count { color:#536f63; font-size:11px; }
@@ -186,3 +185,29 @@ nav.fixed { border-top: 1px solid #dfc66f; box-shadow: 0 -8px 26px rgba(16,56,31
   .cal-pager { gap:8px; }
   .cal-event { min-height:47px; }
 }
+
+/* Count badges, legend and selected-day agenda share one date-distance palette. */
+.cal-view [data-proximity=today] { --cal-fill:#b42336; --cal-ink:#fff; --cal-accent:#b42336; --cal-wash:#fff1f3; }
+.cal-view [data-proximity=near] { --cal-fill:#ffdab8; --cal-ink:#713304; --cal-accent:#b95218; --cal-wash:#fff4e9; }
+.cal-view [data-proximity=soon] { --cal-fill:#ffeba8; --cal-ink:#624602; --cal-accent:#976815; --cal-wash:#fff9e5; }
+.cal-view [data-proximity=later] { --cal-fill:#dbefe2; --cal-ink:#16513e; --cal-accent:#39795e; --cal-wash:#eef8f2; }
+.cal-view [data-proximity=past] { --cal-fill:#e7ece9; --cal-ink:#44564d; --cal-accent:#63796e; --cal-wash:#f3f6f4; }
+.cal-count { min-width:18px; padding:0 4px; background:var(--cal-fill); color:var(--cal-ink); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cal-accent),transparent 68%); }
+.cal-grid button[aria-pressed=true] .cal-count { box-shadow:0 0 0 1px #ffffffaf; }
+.cal-scale { display:flex; align-items:center; flex-wrap:wrap; gap:4px 9px; border-top:1px solid #e4eee7; padding-top:7px; margin-top:6px; color:#3f5d50; font-size:10px; }
+.cal-scale > strong { font-weight:750; white-space:nowrap; }
+.cal-scale span { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+.cal-scale i { width:9px; height:9px; border-radius:50%; background:var(--cal-fill); border:1px solid var(--cal-accent); }
+.cal-agenda { border-top:3px solid var(--cal-accent); box-shadow:0 7px 23px #1a4a3820; }
+.cal-agenda-header { position:relative; overflow:hidden; isolation:isolate; padding:9px 8px 8px 12px; border:1px solid #dde9e1; border-left:4px solid var(--cal-accent); border-radius:10px; background:linear-gradient(110deg,var(--cal-wash) 0%,#fff 95%); }
+.cal-agenda-header::after { content:""; position:absolute; z-index:-1; top:-56px; right:-44px; width:150px; height:150px; border-radius:50%; border:1px solid var(--cal-accent); box-shadow:0 0 0 10px var(--cal-accent),0 0 0 24px var(--cal-wash); opacity:.09; pointer-events:none; }
+.cal-agenda-main { min-width:0; }
+.cal-kicker { display:flex; align-items:center; gap:4px; color:#345e4e; }
+.cal-agenda h3 { color:#164a3a; }
+.cal-agenda-meta { display:flex; align-items:center; flex-wrap:wrap; gap:3px 5px; }
+.cal-agenda-count, .cal-agenda-distance, .cal-agenda-dayoff { padding:1px 5px; border-radius:99px; font-size:10px; font-weight:650; }
+.cal-agenda-count { background:#fff; color:#284e40; border:1px solid #d6e7dc; }
+.cal-agenda-distance { background:var(--cal-fill); color:var(--cal-ink); }
+.cal-agenda-dayoff { background:#e9efeb; color:#465d51; }
+.cal-agenda-header .cal-add { align-self:center; }
+@media(min-width:1050px) { .cal-agenda-header { padding:12px 11px 11px 14px; } }

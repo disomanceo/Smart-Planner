@@ -6,6 +6,18 @@ export type CalendarMode = 'month' | 'list';
 
 const moment = (key: string) => new Date(key + 'T00:00:00Z');
 const dateKey = (d: Date) => d.toISOString().slice(0, 10);
+const daysUntil = (key: string, today: string) => (moment(key).getTime() - moment(today).getTime()) / 86400000;
+function proximityFor(days: number) {
+  if (days < 0) return 'past';
+  if (days === 0) return 'today';
+  if (days <= 3) return 'near';
+  if (days <= 7) return 'soon';
+  return 'later';
+}
+const proximityLabels = [
+  ['today', 'วันนี้'], ['near', 'อีก 1–3 วัน'], ['soon', 'อีก 4–7 วัน'], ['later', 'เกิน 7 วัน'], ['past', 'ที่ผ่านมา']
+] as const;
+const distanceLabel = (n: number) => n < 0 ? 'ผ่านมาแล้ว' : n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : 'อีก ' + n + ' วัน';
 const at = (year: number, month: number, day: number) => new Date(Date.UTC(year, month, day));
 const monthLabel = new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = new Intl.DateTimeFormat('th-TH', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -44,6 +56,8 @@ export default function CalendarView({ items, today, selectedDate, mode, holiday
     return groups;
   }, [items]);
   const dayItems = byDate.get(selectedDate) ?? [];
+  const distance = daysUntil(selectedDate, today);
+  const agendaProximity = proximityFor(distance);
   const monthGroups = [...byDate].filter(([key]) => key.startsWith(month + '-')).sort(([a], [b]) => a.localeCompare(b));
   const holidays = new Set(holidayDates);
   const weekendSelected = [0, 6].includes(moment(selectedDate).getUTCDay());
@@ -91,9 +105,11 @@ export default function CalendarView({ items, today, selectedDate, mode, holiday
             {days.map(d => {
               const key = dateKey(d), count = byDate.get(key)?.length ?? 0;
               const off = [0, 6].includes(d.getUTCDay()) || holidays.has(key);
+              const daysAway = daysUntil(key, today);
               return <button key={key} type="button" data-date={key} data-adjacent={!key.startsWith(month + '-')}
-                data-holiday={off} aria-current={key === today ? 'date' : undefined} aria-pressed={key === selectedDate}
-                aria-label={fullDayLabel.format(d) + (off ? ' วันหยุด' : '') + ' มี ' + count + ' กิจกรรม'}
+                data-holiday={off} data-proximity={proximityFor(daysAway)}
+                aria-current={key === today ? 'date' : undefined} aria-pressed={key === selectedDate}
+                aria-label={fullDayLabel.format(d) + (off ? ' วันหยุด' : '') + ' มี ' + count + ' กิจกรรม · ' + distanceLabel(daysAway)}
                 onClick={event => { if (event.detail === 0 || Date.now() > ignoreClickUntil.current) onSelectDate(key); }}>
                 <span>{d.getUTCDate()}</span>{count > 0 && <span className="cal-count">{count > 99 ? '99+' : count}</span>}
               </button>;
@@ -101,9 +117,12 @@ export default function CalendarView({ items, today, selectedDate, mode, holiday
           </div>
           <div className="cal-legend">
             <span><i className="cal-key-selected" />วันที่เลือก</span>
-            <span><i className="cal-key-today" />วันนี้</span>
-            <span><i className="cal-key-count" />จำนวนกิจกรรม</span>
+            <span><i className="cal-key-today" />กรอบวันปัจจุบัน</span>
             <span><i className="cal-key-holiday" />วันหยุด</span>
+          </div>
+          <div className="cal-scale" aria-label="สีของป้ายจำนวนกิจกรรม">
+            <strong>สีป้ายจำนวน</strong>
+            {proximityLabels.map(([tone, label]) => <span key={tone} data-proximity={tone}><i aria-hidden="true" />{label}</span>)}
           </div>
         </> : <div className="cal-list" aria-label="กิจกรรมทั้งเดือน">
           {monthGroups.length === 0 ? <p className="cal-empty">เดือนนี้ยังไม่มีกิจกรรม</p> : monthGroups.map(([key, group]) => <section className="cal-list-day" key={key}>
@@ -112,10 +131,15 @@ export default function CalendarView({ items, today, selectedDate, mode, holiday
           </section>)}
         </div>}
       </section>
-      <section className="cal-panel cal-agenda" aria-labelledby="calendar-agenda">
+      <section className="cal-panel cal-agenda" data-proximity={agendaProximity} aria-labelledby="calendar-agenda">
         <div className="cal-agenda-header">
-          <div aria-live="polite"><p className="cal-kicker">กำหนดการของวันที่เลือก</p><h3 id="calendar-agenda">{dayLabel.format(moment(selectedDate))}</h3>
-            <p className="cal-agenda-count">{dayItems.length} กิจกรรม{weekendSelected || customHoliday ? ' · วันหยุด' : ''}</p>
+          <div className="cal-agenda-main" aria-live="polite">
+            <p className="cal-kicker"><CalendarDays size={14} aria-hidden="true" />กำหนดการของวันที่เลือก</p><h3 id="calendar-agenda">{dayLabel.format(moment(selectedDate))}</h3>
+            <div className="cal-agenda-meta">
+              <span className="cal-agenda-count"><strong>{dayItems.length}</strong> กิจกรรม</span>
+              <span className="cal-agenda-distance">{distanceLabel(distance)}</span>
+              {(weekendSelected || customHoliday) && <span className="cal-agenda-dayoff">วันหยุด</span>}
+            </div>
           </div>
           <button className="cal-add" type="button" onClick={() => onAdd(selectedDate)}><Plus size={16} aria-hidden="true" />เพิ่มกิจกรรม</button>
         </div>
